@@ -1,0 +1,66 @@
+{
+  "target": "mjolnir-bun-hello-raw-initramfs",
+  "claim": "The raw image supplies the recorded reference's decoded newc bytes. Every pure observation of those bytes is preserved. Guest execution and latency are measured on the host.",
+  "manifest_sha256": "d986c5a5e23a653bd391385671bd87575ffc25c6eb50e1ea909ed875a24cb054",
+  "revision": "72a1430-dirty",
+  "gate": null,
+  "checks": [
+    {
+      "stage": "prepare",
+      "argv": [
+        "python3",
+        "boot_target.py",
+        "prepare"
+      ],
+      "exit": 0,
+      "seconds": 0.402,
+      "output": "decoded reference sha256 88fa3d1df13b0157ac4902f6b395a3569e9a2d5568f290890a0e397e1288b81f"
+    },
+    {
+      "stage": "differential",
+      "argv": [
+        "python3",
+        "boot_target.py",
+        "differential"
+      ],
+      "exit": 0,
+      "seconds": 0.411,
+      "output": "equal: 114748388 archive bytes"
+    },
+    {
+      "stage": "mutation",
+      "argv": [
+        "python3",
+        "boot_target.py",
+        "mutation"
+      ],
+      "exit": 0,
+      "seconds": 0.399,
+      "output": "checker rejected one changed byte"
+    },
+    {
+      "stage": "proof",
+      "argv": [
+        "lean",
+        "+leanprover/lean4:v4.35.0",
+        "-DwarningAsError=true",
+        "Archive.lean"
+      ],
+      "exit": 0,
+      "seconds": 0.252,
+      "output": ""
+    },
+    {
+      "stage": "benchmark",
+      "argv": [
+        "python3",
+        "boot_target.py",
+        "benchmark"
+      ],
+      "exit": 0,
+      "seconds": 8.36,
+      "output": "1 initramfs.cpio.gz 631.5 ms\n1 initramfs.cpio 195.5 ms\n2 initramfs.cpio.gz 622.5 ms\n2 initramfs.cpio 185.3 ms\n3 initramfs.cpio 198.1 ms\n3 initramfs.cpio.gz 628.5 ms\n4 initramfs.cpio 249.7 ms\n4 initramfs.cpio.gz 622.0 ms\n5 initramfs.cpio 190.2 ms\n5 initramfs.cpio.gz 626.8 ms\n6 initramfs.cpio 189.6 ms\n6 initramfs.cpio.gz 617.2 ms\n7 initramfs.cpio 195.3 ms\n7 initramfs.cpio.gz 621.9 ms\n8 initramfs.cpio 186.3 ms\n8 initramfs.cpio.gz 953.6 ms\ninitramfs.cpio.gz: median 624.6 ms (range 617.2\u2013953.6)\ninitramfs.cpio: median 192.8 ms (range 185.3\u2013249.7)"
+    }
+  ],
+  "passed": true
+}

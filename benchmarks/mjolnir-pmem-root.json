@@ -1,0 +1,94 @@
+{
+  "target": "mjolnir-pmem-root-vs-initramfs",
+  "claim": "Booting the ext4 image as a DAX pmem root gives every corpus workload the same console lines as booting the pinned initramfs, including a listing of every file's type, mode, owner and SHA-256, and leaves the image file unchanged. Promotion requires the gate below, with the improvement also above the measured noise floor.",
+  "manifest_sha256": "da658b77d40df47a570e8fd332172c60689164a8971bb68ecb4ddfd8a818b871",
+  "revision": "72a1430-dirty",
+  "gate": {
+    "rounds": 18,
+    "min_wins": 14,
+    "min_gain_percent": 20,
+    "max_exit_regression_percent": 5,
+    "max_rss_regression_percent": 5
+  },
+  "checks": [
+    {
+      "stage": "prepare",
+      "argv": [
+        "python3",
+        "pmem_root.py",
+        "prepare"
+      ],
+      "exit": 0,
+      "seconds": 0.844,
+      "output": "initramfs.cpio: 114748388 bytes, 114749440 allocated; sha256 88fa3d1df13b0157ac4902f6b395a3569e9a2d5568f290890a0e397e1288b81f\nrootfs.ext4: 536870912 bytes, 115044352 allocated; sha256 c9674d3a1e4bb9a0eacaabef3589f429bd8e587dd5d3ac7fd594fb36e6941fe6\nhost 7.2.6-arch2-1 x86_64, guest kernel 744fe3745f5baaeba662d6fdf9425d1ff86bb9832414d58d0c69d4688d3feaf4, memory 512M, vcpus 1\ncloud-hypervisor v53.0\nMigration Protocol Versions: 0\nmke2fs 1.47.4 (6-Mar-2025)\n\tUsing EXT2FS Library version 1.47.4"
+    },
+    {
+      "stage": "attribution",
+      "argv": [
+        "python3",
+        "pmem_root.py",
+        "attribution"
+      ],
+      "exit": 0,
+      "seconds": 2.481,
+      "output": "initramfs: median launch to Bun hello 198.6 ms over 5 boots\n  launch to kernel entry      61.2 ms   30.8%\n  kernel entry to pid 1      132.6 ms   66.8%\n  pid 1 to Bun hello           3.5 ms    1.8%\n  Bun hello to VMM exit       30.9 ms  (after the measured interval)\n  VMM peak RSS               307.0 MiB\npmem: median launch to Bun hello 138.5 ms over 5 boots\n  launch to kernel entry      32.1 ms   23.2%\n  kernel entry to pid 1       96.2 ms   69.4%\n  pid 1 to Bun hello          10.3 ms    7.5%\n  Bun hello to VMM exit       33.4 ms  (after the measured interval)\n  VMM peak RSS               116.5 MiB"
+    },
+    {
+      "stage": "differential",
+      "argv": [
+        "python3",
+        "pmem_root.py",
+        "differential"
+      ],
+      "exit": 0,
+      "seconds": 5.241,
+      "output": "hello: equal: 4 program lines in 1 candidate logs\nfileio: equal: 7 program lines in 1 candidate logs\ntimer: equal: 4 program lines in 1 candidate logs\nexit3: equal: 4 program lines in 1 candidate logs\nkill: equal: 4 program lines in 1 candidate logs\nfstree: equal: 32 program lines in 1 candidate logs\nroot image unchanged after every workload, including fileio's writes to /"
+    },
+    {
+      "stage": "mutation",
+      "argv": [
+        "python3",
+        "pmem_root.py",
+        "mutation"
+      ],
+      "exit": 0,
+      "seconds": 1.13,
+      "output": "checker rejected one changed program byte in a log\nchecker rejected a root image with one changed byte in /etc/passwd"
+    },
+    {
+      "stage": "proof",
+      "argv": [
+        "lean",
+        "+leanprover/lean4:v4.35.0",
+        "-DwarningAsError=true",
+        "Console.lean"
+      ],
+      "exit": 0,
+      "seconds": 0.283,
+      "output": ""
+    },
+    {
+      "stage": "benchmark",
+      "argv": [
+        "python3",
+        "pmem_root.py",
+        "benchmark"
+      ],
+      "exit": 0,
+      "seconds": 12.455,
+      "output": "1 cand pmem: ready 131.0 ms, exit 153.3 ms, VMM peak RSS 116.6 MiB\n1 ref-b initramfs: ready 227.9 ms, exit 256.4 ms, VMM peak RSS 307.0 MiB\n1 ref-a initramfs: ready 193.9 ms, exit 224.9 ms, VMM peak RSS 306.9 MiB\n2 ref-b initramfs: ready 189.0 ms, exit 211.9 ms, VMM peak RSS 307.0 MiB\n2 cand pmem: ready 140.3 ms, exit 184.5 ms, VMM peak RSS 116.6 MiB\n2 ref-a initramfs: ready 198.7 ms, exit 225.2 ms, VMM peak RSS 304.9 MiB\n3 ref-a initramfs: ready 199.3 ms, exit 231.2 ms, VMM peak RSS 307.1 MiB\n3 ref-b initramfs: ready 195.9 ms, exit 222.2 ms, VMM peak RSS 307.1 MiB\n3 cand pmem: ready 136.6 ms, exit 158.1 ms, VMM peak RSS 116.4 MiB\n4 cand pmem: ready 129.2 ms, exit 160.0 ms, VMM peak RSS 116.5 MiB\n4 ref-a initramfs: ready 195.6 ms, exit 227.6 ms, VMM peak RSS 307.1 MiB\n4 ref-b initramfs: ready 183.2 ms, exit 216.2 ms, VMM peak RSS 306.9 MiB\n5 ref-b initramfs: ready 194.9 ms, exit 231.1 ms, VMM peak RSS 304.9 MiB\n5 ref-a initramfs: ready 186.4 ms, exit 215.1 ms, VMM peak RSS 307.1 MiB\n5 cand pmem: ready 154.9 ms, exit 176.7 ms, VMM peak RSS 116.6 MiB\n6 ref-b initramfs: ready 195.7 ms, exit 229.1 ms, VMM peak RSS 307.0 MiB\n6 cand pmem: ready 189.9 ms, exit 222.0 ms, VMM peak RSS 114.5 MiB\n6 ref-a initramfs: ready 191.9 ms, exit 213.3 ms, VMM peak RSS 307.1 MiB\n7 cand pmem: ready 136.6 ms, exit 156.0 ms, VMM peak RSS 114.4 MiB\n7 ref-a initramfs: ready 193.0 ms, exit 225.0 ms, VMM peak RSS 305.0 MiB\n7 ref-b initramfs: ready 184.0 ms, exit 208.0 ms, VMM peak RSS 307.0 MiB\n8 ref-b initramfs: ready 205.1 ms, exit 236.1 ms, VMM peak RSS 307.1 MiB\n8 cand pmem: ready 133.7 ms, exit 161.0 ms, VMM peak RSS 116.4 MiB\n8 ref-a initramfs: ready 189.7 ms, exit 221.8 ms, VMM peak RSS 306.9 MiB\n9 cand pmem: ready 137.2 ms, exit 158.9 ms, VMM peak RSS 116.6 MiB\n9 ref-b initramfs: ready 384.2 ms, exit 412.0 ms, VMM peak RSS 307.1 MiB\n9 ref-a initramfs: ready 203.9 ms, exit 221.2 ms, VMM peak RSS 307.1 MiB\n10 cand pmem: ready 134.8 ms, exit 162.3 ms, VMM peak RSS 118.5 MiB\n10 ref-b initramfs: ready 188.0 ms, exit 217.9 ms, VMM peak RSS 307.0 MiB\n10 ref-a initramfs: ready 193.2 ms, exit 212.7 ms, VMM peak RSS 307.1 MiB\n11 ref-b initramfs: ready 195.9 ms, exit 218.8 ms, VMM peak RSS 307.1 MiB\n11 ref-a initramfs: ready 184.4 ms, exit 210.8 ms, VMM peak RSS 307.0 MiB\n11 cand pmem: ready 135.6 ms, exit 160.6 ms, VMM peak RSS 116.6 MiB\n12 ref-a initramfs: ready 194.3 ms, exit 227.0 ms, VMM peak RSS 306.9 MiB\n12 ref-b initramfs: ready 200.5 ms, exit 237.2 ms, VMM peak RSS 306.9 MiB\n12 cand pmem: ready 164.1 ms, exit 193.7 ms, VMM peak RSS 114.6 MiB\n13 ref-a initramfs: ready 194.8 ms, exit 216.6 ms, VMM peak RSS 306.9 MiB\n13 cand pmem: ready 132.4 ms, exit 166.7 ms, VMM peak RSS 114.4 MiB\n13 ref-b initramfs: ready 192.8 ms, exit 228.3 ms, VMM peak RSS 307.1 MiB\n14 ref-b initramfs: ready 193.5 ms, exit 222.9 ms, VMM peak RSS 307.0 MiB\n14 ref-a initramfs: ready 196.6 ms, exit 228.7 ms, VMM peak RSS 307.1 MiB\n14 cand pmem: ready 160.0 ms, exit 196.7 ms, VMM peak RSS 116.3 MiB\n15 cand pmem: ready 128.2 ms, exit 156.8 ms, VMM peak RSS 116.5 MiB\n15 ref-a initramfs: ready 196.7 ms, exit 224.2 ms, VMM peak RSS 306.9 MiB\n15 ref-b initramfs: ready 191.9 ms, exit 225.2 ms, VMM peak RSS 307.0 MiB\n16 ref-a initramfs: ready 196.0 ms, exit 222.2 ms, VMM peak RSS 307.1 MiB\n16 cand pmem: ready 135.9 ms, exit 170.1 ms, VMM peak RSS 116.4 MiB\n16 ref-b initramfs: ready 188.8 ms, exit 216.3 ms, VMM peak RSS 305.0 MiB\n17 ref-a initramfs: ready 200.5 ms, exit 217.6 ms, VMM peak RSS 307.0 MiB\n17 cand pmem: ready 138.8 ms, exit 170.8 ms, VMM peak RSS 116.5 MiB\n17 ref-b initramfs: ready 230.7 ms, exit 260.5 ms, VMM peak RSS 285.1 MiB\n18 ref-a initramfs: ready 205.6 ms, exit 236.7 ms, VMM peak RSS 307.0 MiB\n18 ref-b initramfs: ready 195.1 ms, exit 224.8 ms, VMM peak RSS 307.0 MiB\n18 cand pmem: ready 126.8 ms, exit 151.8 ms, VMM peak RSS 118.6 MiB\nref-a initramfs: median ready 195.2 ms (range 184.4\u2013205.6)\nref-b initramfs: median ready 195.0 ms (range 183.2\u2013384.2)\ncand pmem: median ready 136.2 ms (range 126.8\u2013189.9)\nReference against itself: median paired difference 1.29%, noise floor 9.21% (twice the median absolute difference)\nCandidate won 18/18 pairs (need 14); median paired improvement 30.45% (need 20.00%)\nGuard exit_ms: reference 223.2 ms, candidate 161.7 ms, change -27.6% (limit +5%)\nGuard rss_mib: reference 307.0 MiB, candidate 116.5 MiB, change -62.0% (limit +5%)\nGate accepted candidate\nevery measured boot checked against the reference: equal: 4 program lines in 54 candidate logs"
+    },
+    {
+      "stage": "promote",
+      "argv": [
+        "python3",
+        "pmem_root.py",
+        "promote"
+      ],
+      "exit": 0,
+      "seconds": 0.042,
+      "output": "scripts/defaults.sh now sets ROOT_MODE_DEFAULT=pmem"
+    }
+  ],
+  "passed": true
+}

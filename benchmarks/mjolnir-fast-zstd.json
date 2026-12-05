@@ -1,0 +1,63 @@
+{
+  "target": "mjolnir-fast5-vs-raw",
+  "claim": "The decoded fast Zstandard candidate equals the pinned raw archive. Promotion requires 12 of 16 paired boot wins and at least 5% median paired improvement.",
+  "checks": [
+    {
+      "stage": "prepare",
+      "argv": [
+        "python3",
+        "fast_zstd.py",
+        "prepare"
+      ],
+      "exit": 0,
+      "seconds": 0.479,
+      "output": "cloud-hypervisor v53.0\nMigration Protocol Versions: 0\n*** Zstandard CLI (64-bit) v1.5.7, by Yann Collet ***\ninitramfs.cpio: 114745160 bytes; sha256 a52a6c6045c969f612677a8a36037ffbf99a404790405aa83b31584a1a61f63f\nfast5.cpio.zst: 77574843 bytes; sha256 07cd3ade5ae319302c650335f38efcac27417c410d08fc99f6d8364d6976f211\nhost 7.2.6-arch2-1 x86_64, guest kernel 744fe3745f5baaeba662d6fdf9425d1ff86bb9832414d58d0c69d4688d3feaf4, memory 512M, vcpus 1"
+    },
+    {
+      "stage": "differential",
+      "argv": [
+        "python3",
+        "fast_zstd.py",
+        "differential"
+      ],
+      "exit": 0,
+      "seconds": 0.963,
+      "output": "equal: 114745160 archive bytes"
+    },
+    {
+      "stage": "mutation",
+      "argv": [
+        "python3",
+        "fast_zstd.py",
+        "mutation"
+      ],
+      "exit": 0,
+      "seconds": 0.768,
+      "output": "checker rejected one changed byte"
+    },
+    {
+      "stage": "proof",
+      "argv": [
+        "lean",
+        "+leanprover/lean4:v4.35.0",
+        "-DwarningAsError=true",
+        "Archive.lean"
+      ],
+      "exit": 0,
+      "seconds": 0.312,
+      "output": ""
+    },
+    {
+      "stage": "benchmark",
+      "argv": [
+        "python3",
+        "fast_zstd.py",
+        "benchmark"
+      ],
+      "exit": 1,
+      "seconds": 32.856,
+      "output": "1 initramfs.cpio 1171.3 ms\n1 fast5.cpio.zst 953.8 ms\n2 initramfs.cpio 972.1 ms\n2 fast5.cpio.zst 935.6 ms\n3 fast5.cpio.zst 961.4 ms\n3 initramfs.cpio 983.3 ms\n4 fast5.cpio.zst 939.2 ms\n4 initramfs.cpio 895.9 ms\n5 fast5.cpio.zst 916.0 ms\n5 initramfs.cpio 983.8 ms\n6 initramfs.cpio 905.9 ms\n6 fast5.cpio.zst 932.0 ms\n7 fast5.cpio.zst 937.1 ms\n7 initramfs.cpio 900.6 ms\n8 fast5.cpio.zst 922.4 ms\n8 initramfs.cpio 970.3 ms\n9 fast5.cpio.zst 1029.8 ms\n9 initramfs.cpio 845.9 ms\n10 fast5.cpio.zst 826.6 ms\n10 initramfs.cpio 802.4 ms\n11 initramfs.cpio 879.3 ms\n11 fast5.cpio.zst 1028.5 ms\n12 initramfs.cpio 794.8 ms\n12 fast5.cpio.zst 785.1 ms\n13 initramfs.cpio 827.9 ms\n13 fast5.cpio.zst 798.9 ms\n14 initramfs.cpio 784.9 ms\n14 fast5.cpio.zst 787.3 ms\n15 fast5.cpio.zst 785.3 ms\n15 initramfs.cpio 778.6 ms\n16 initramfs.cpio 787.3 ms\n16 fast5.cpio.zst 847.1 ms\ninitramfs.cpio: median 887.6 ms (range 778.6\u20131171.3)\nfast5.cpio.zst: median 927.2 ms (range 785.1\u20131029.8)\nCandidate won 7/16 pairs; median paired improvement -0.58%\nLatency gate rejected candidate"
+    }
+  ],
+  "passed": false
+}

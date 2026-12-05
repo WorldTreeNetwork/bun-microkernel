@@ -1,0 +1,36 @@
+1 initramfs.cpio.lz4 3021.8 ms
+1 initramfs.cpio.gz 1879.4 ms
+1 initramfs.cpio 1297.1 ms
+1 initramfs.cpio.zst 885.7 ms
+2 initramfs.cpio.lz4 747.2 ms
+2 initramfs.cpio.gz 1672.9 ms
+2 initramfs.cpio.zst 1011.2 ms
+2 initramfs.cpio 848.6 ms
+3 initramfs.cpio.lz4 884.3 ms
+3 initramfs.cpio.zst 1369.3 ms
+3 initramfs.cpio.gz 2248.6 ms
+3 initramfs.cpio 1007.7 ms
+4 initramfs.cpio.zst 1040.0 ms
+4 initramfs.cpio.lz4 862.4 ms
+4 initramfs.cpio 815.0 ms
+4 initramfs.cpio.gz 1188.3 ms
+5 initramfs.cpio 830.3 ms
+5 initramfs.cpio.zst 1490.6 ms
+5 initramfs.cpio.gz 1977.9 ms
+5 initramfs.cpio.lz4 1075.5 ms
+6 initramfs.cpio.lz4 1042.7 ms
+6 initramfs.cpio.zst 1292.1 ms
+6 initramfs.cpio.gz 1168.5 ms
+6 initramfs.cpio 787.5 ms
+7 initramfs.cpio.gz 1242.3 ms
+7 initramfs.cpio.lz4 944.1 ms
+7 initramfs.cpio 971.8 ms
+7 initramfs.cpio.zst 955.1 ms
+8 initramfs.cpio.zst 903.7 ms
+8 initramfs.cpio.lz4 832.2 ms
+8 initramfs.cpio 879.7 ms
+8 initramfs.cpio.gz 1123.9 ms
+initramfs.cpio.gz: median 1457.6 ms (range 1123.9–2248.6)
+initramfs.cpio: median 864.2 ms (range 787.5–1297.1)
+initramfs.cpio.lz4: median 914.2 ms (range 747.2–3021.8)
+initramfs.cpio.zst: median 1025.6 ms (range 885.7–1490.6)

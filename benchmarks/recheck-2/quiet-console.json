@@ -1,0 +1,70 @@
+{
+  "target": "mjolnir-quiet-console-vs-verbose",
+  "claim": "Booting the pinned image with the quiet kernel command line produces the same guest program console lines as the verbose reference. Promotion requires the gate below, with the improvement also above the measured noise floor.",
+  "manifest_sha256": "2e0411d813e3b32e07aa799953730414d981381be859eb1eb1d3dab6139e3503",
+  "revision": "72a1430-dirty",
+  "gate": {
+    "rounds": 18,
+    "min_wins": 14,
+    "min_gain_percent": 20
+  },
+  "checks": [
+    {
+      "stage": "prepare",
+      "argv": [
+        "python3",
+        "quiet_console.py",
+        "prepare"
+      ],
+      "exit": 0,
+      "seconds": 0.256,
+      "output": "initramfs.cpio: 114750024 bytes; sha256 82e9ba3989f6f0e9c97f87ec0a4e14e14adcdd3d4690f8ed6630b5a0fe5575e6\nhost 7.2.6-arch2-1 x86_64, guest kernel 744fe3745f5baaeba662d6fdf9425d1ff86bb9832414d58d0c69d4688d3feaf4, memory 512M, vcpus 1\ncloud-hypervisor v53.0\nMigration Protocol Versions: 0"
+    },
+    {
+      "stage": "differential",
+      "argv": [
+        "python3",
+        "quiet_console.py",
+        "differential"
+      ],
+      "exit": 0,
+      "seconds": 1.307,
+      "output": "equal: 4 program lines in 1 candidate logs\nverbose.log: 19313 serial bytes with 'console=ttyS0 reboot=k panic=1 rdinit=/init'\nquiet.log: 192 serial bytes with 'console=ttyS0 reboot=k panic=1 rdinit=/init quiet'"
+    },
+    {
+      "stage": "mutation",
+      "argv": [
+        "python3",
+        "quiet_console.py",
+        "mutation"
+      ],
+      "exit": 0,
+      "seconds": 0.607,
+      "output": "checker rejected one changed program byte\nchecker rejected a dropped program line"
+    },
+    {
+      "stage": "proof",
+      "argv": [
+        "lean",
+        "+leanprover/lean4:v4.35.0",
+        "-DwarningAsError=true",
+        "Console.lean"
+      ],
+      "exit": 0,
+      "seconds": 0.283,
+      "output": ""
+    },
+    {
+      "stage": "benchmark",
+      "argv": [
+        "python3",
+        "quiet_console.py",
+        "benchmark"
+      ],
+      "exit": 0,
+      "seconds": 25.45,
+      "output": "1 cand quiet: ready 200.4 ms, exit 228.8 ms, VMM peak RSS 287.1 MiB\n1 ref-b verbose: ready 598.5 ms, exit 627.5 ms, VMM peak RSS 288.9 MiB\n1 ref-a verbose: ready 564.4 ms, exit 590.6 ms, VMM peak RSS 281.4 MiB\n2 ref-b verbose: ready 529.9 ms, exit 557.6 ms, VMM peak RSS 283.3 MiB\n2 cand quiet: ready 184.0 ms, exit 211.2 ms, VMM peak RSS 289.1 MiB\n2 ref-a verbose: ready 537.1 ms, exit 579.6 ms, VMM peak RSS 281.2 MiB\n3 ref-a verbose: ready 541.0 ms, exit 573.4 ms, VMM peak RSS 283.3 MiB\n3 ref-b verbose: ready 527.6 ms, exit 557.7 ms, VMM peak RSS 283.3 MiB\n3 cand quiet: ready 183.1 ms, exit 216.4 ms, VMM peak RSS 287.2 MiB\n4 cand quiet: ready 223.4 ms, exit 253.3 ms, VMM peak RSS 287.1 MiB\n4 ref-a verbose: ready 557.9 ms, exit 586.6 ms, VMM peak RSS 283.2 MiB\n4 ref-b verbose: ready 544.5 ms, exit 569.9 ms, VMM peak RSS 283.2 MiB\n5 ref-b verbose: ready 639.4 ms, exit 677.5 ms, VMM peak RSS 285.0 MiB\n5 ref-a verbose: ready 601.3 ms, exit 626.9 ms, VMM peak RSS 286.9 MiB\n5 cand quiet: ready 183.6 ms, exit 216.9 ms, VMM peak RSS 291.0 MiB\n6 ref-b verbose: ready 605.4 ms, exit 639.2 ms, VMM peak RSS 283.2 MiB\n6 cand quiet: ready 184.7 ms, exit 205.3 ms, VMM peak RSS 286.9 MiB\n6 ref-a verbose: ready 538.4 ms, exit 575.1 ms, VMM peak RSS 283.3 MiB\n7 cand quiet: ready 179.7 ms, exit 226.5 ms, VMM peak RSS 285.3 MiB\n7 ref-a verbose: ready 526.1 ms, exit 558.2 ms, VMM peak RSS 283.3 MiB\n7 ref-b verbose: ready 554.3 ms, exit 578.6 ms, VMM peak RSS 283.3 MiB\n8 ref-b verbose: ready 528.8 ms, exit 567.7 ms, VMM peak RSS 283.3 MiB\n8 cand quiet: ready 166.6 ms, exit 205.5 ms, VMM peak RSS 287.1 MiB\n8 ref-a verbose: ready 587.7 ms, exit 621.3 ms, VMM peak RSS 283.3 MiB\n9 cand quiet: ready 227.9 ms, exit 265.9 ms, VMM peak RSS 285.1 MiB\n9 ref-b verbose: ready 529.6 ms, exit 556.1 ms, VMM peak RSS 283.1 MiB\n9 ref-a verbose: ready 545.4 ms, exit 575.4 ms, VMM peak RSS 283.0 MiB\n10 cand quiet: ready 181.8 ms, exit 219.6 ms, VMM peak RSS 287.1 MiB\n10 ref-b verbose: ready 525.0 ms, exit 551.5 ms, VMM peak RSS 283.3 MiB\n10 ref-a verbose: ready 522.4 ms, exit 564.8 ms, VMM peak RSS 283.3 MiB\n11 ref-b verbose: ready 531.4 ms, exit 577.5 ms, VMM peak RSS 283.2 MiB\n11 ref-a verbose: ready 523.5 ms, exit 549.8 ms, VMM peak RSS 283.2 MiB\n11 cand quiet: ready 228.1 ms, exit 258.8 ms, VMM peak RSS 287.5 MiB\n12 ref-a verbose: ready 537.3 ms, exit 563.6 ms, VMM peak RSS 283.2 MiB\n12 ref-b verbose: ready 530.1 ms, exit 566.3 ms, VMM peak RSS 285.0 MiB\n12 cand quiet: ready 177.7 ms, exit 206.7 ms, VMM peak RSS 291.1 MiB\n13 ref-a verbose: ready 516.2 ms, exit 549.1 ms, VMM peak RSS 285.1 MiB\n13 cand quiet: ready 169.8 ms, exit 192.5 ms, VMM peak RSS 290.9 MiB\n13 ref-b verbose: ready 513.3 ms, exit 544.1 ms, VMM peak RSS 285.1 MiB\n14 ref-b verbose: ready 536.9 ms, exit 562.3 ms, VMM peak RSS 284.9 MiB\n14 ref-a verbose: ready 516.9 ms, exit 556.7 ms, VMM peak RSS 283.2 MiB\n14 cand quiet: ready 181.3 ms, exit 202.4 ms, VMM peak RSS 287.1 MiB\n15 cand quiet: ready 168.6 ms, exit 206.7 ms, VMM peak RSS 286.9 MiB\n15 ref-a verbose: ready 524.1 ms, exit 557.2 ms, VMM peak RSS 285.1 MiB\n15 ref-b verbose: ready 530.7 ms, exit 559.1 ms, VMM peak RSS 285.1 MiB\n16 ref-a verbose: ready 515.6 ms, exit 537.7 ms, VMM peak RSS 285.0 MiB\n16 cand quiet: ready 172.2 ms, exit 199.3 ms, VMM peak RSS 286.9 MiB\n16 ref-b verbose: ready 510.8 ms, exit 544.1 ms, VMM peak RSS 285.0 MiB\n17 ref-a verbose: ready 515.9 ms, exit 537.2 ms, VMM peak RSS 285.1 MiB\n17 cand quiet: ready 174.2 ms, exit 202.6 ms, VMM peak RSS 289.1 MiB\n17 ref-b verbose: ready 514.9 ms, exit 544.0 ms, VMM peak RSS 285.1 MiB\n18 ref-a verbose: ready 520.3 ms, exit 553.4 ms, VMM peak RSS 284.9 MiB\n18 ref-b verbose: ready 520.2 ms, exit 537.3 ms, VMM peak RSS 285.1 MiB\n18 cand quiet: ready 166.3 ms, exit 202.7 ms, VMM peak RSS 285.2 MiB\nref-a verbose: median ready 531.6 ms (range 515.6\u2013601.3)\nref-b verbose: median ready 530.0 ms (range 510.8\u2013639.4)\ncand quiet: median ready 181.6 ms (range 166.3\u2013228.1)\nReference against itself: median paired difference 0.10%, noise floor 3.91% (twice the median absolute difference)\nCandidate won 18/18 pairs (need 14); median paired improvement 65.99% (need 20.00%)\nGuard exit_ms: reference 564.2 ms, candidate 209.0 ms, change -63.0% (recorded only)\nGuard rss_mib: reference 283.3 MiB, candidate 287.1 MiB, change +1.3% (recorded only)\nGate accepted candidate"
+    }
+  ],
+  "passed": true
+}

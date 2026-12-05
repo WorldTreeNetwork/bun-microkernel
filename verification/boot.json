@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "target": "mjolnir-bun-hello-raw-initramfs",
+  "claim": "The raw image supplies the recorded reference's decoded newc bytes. Every pure observation of those bytes is preserved. Guest execution and latency are measured on the host.",
+  "commands": {
+    "prepare": ["python3", "boot_target.py", "prepare"],
+    "differential": ["python3", "boot_target.py", "differential"],
+    "mutation": ["python3", "boot_target.py", "mutation"],
+    "proof": ["lean", "+leanprover/lean4:v4.35.0", "-DwarningAsError=true", "Archive.lean"],
+    "benchmark": ["python3", "boot_target.py", "benchmark"]
+  }
+}

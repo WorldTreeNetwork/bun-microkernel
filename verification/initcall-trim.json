@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "target": "mjolnir-initcall-trim-vs-full-kernel-init",
+  "claim": "Skipping nine kernel initcalls for devices and features the guest does not use gives every corpus workload, including randomness and clock checks, the same console lines as the full kernel init on the same pmem root, adds no kernel warning or error, and leaves the image file unchanged. Promotion requires the gate below, with the improvement also above the measured noise floor.",
+  "gate": {
+    "rounds": 18,
+    "min_wins": 14,
+    "min_gain_percent": 10,
+    "max_exit_regression_percent": 5,
+    "max_rss_regression_percent": 5
+  },
+  "commands": {
+    "prepare": ["python3", "initcall_trim.py", "prepare"],
+    "attribution": ["python3", "initcall_trim.py", "attribution"],
+    "differential": ["python3", "initcall_trim.py", "differential"],
+    "mutation": ["python3", "initcall_trim.py", "mutation"],
+    "proof": ["lean", "+leanprover/lean4:v4.35.0", "-DwarningAsError=true", "Console.lean"],
+    "benchmark": ["python3", "initcall_trim.py", "benchmark"],
+    "promote": ["python3", "initcall_trim.py", "promote"]
+  }
+}

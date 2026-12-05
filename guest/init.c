@@ -1,4 +1,5 @@
-/* Pid 1. Mount the few filesystems Bun needs, run it, then power off. */
+/* Pid 1. Mount the few filesystems Bun needs, run it, then power off.
+   Works as /init in an initramfs or on a writable disk root. */
 #include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>
@@ -19,7 +20,8 @@ static void mkdir_p(const char *path, mode_t mode) {
 }
 
 static void mount_or_warn(const char *src, const char *tgt, const char *type) {
-  if (mount(src, tgt, type, 0, "") != 0)
+  /* EBUSY: the kernel already mounted it, as it does for /dev on a disk root. */
+  if (mount(src, tgt, type, 0, "") != 0 && errno != EBUSY)
     fprintf(stderr, "bun-microkernel: mount %s: %s\n", tgt, strerror(errno));
 }
 
@@ -79,7 +81,9 @@ int main(void) {
     setenv("HOME", "/root", 1);
     setenv("PATH", "/bin", 1);
     setenv("TMPDIR", "/tmp", 1);
-    char *argv[] = {"bun", "/app/main.js", NULL};
+    /* The kernel hands unknown NAME=value command-line words to pid 1 as environment. */
+    char *app = getenv("BUN_APP");
+    char *argv[] = {"bun", app ? app : "/app/main.js", NULL};
     execve("/bin/bun", argv, environ);
     fprintf(stderr, "bun-microkernel: exec: %s\n", strerror(errno));
     _exit(127);

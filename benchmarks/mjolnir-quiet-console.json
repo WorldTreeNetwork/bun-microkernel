@@ -1,0 +1,63 @@
+{
+  "target": "mjolnir-quiet-console-vs-verbose",
+  "claim": "Booting the pinned image with the quiet kernel command line produces the same guest program console lines as the verbose reference. Promotion requires 12 of 16 paired boot wins and at least 20% median paired improvement.",
+  "checks": [
+    {
+      "stage": "prepare",
+      "argv": [
+        "python3",
+        "quiet_console.py",
+        "prepare"
+      ],
+      "exit": 0,
+      "seconds": 0.3,
+      "output": "initramfs.cpio: 114745160 bytes; sha256 a52a6c6045c969f612677a8a36037ffbf99a404790405aa83b31584a1a61f63f\nhost 7.2.6-arch2-1 x86_64, guest kernel 744fe3745f5baaeba662d6fdf9425d1ff86bb9832414d58d0c69d4688d3feaf4, memory 512M, vcpus 1\ncloud-hypervisor v53.0\nMigration Protocol Versions: 0"
+    },
+    {
+      "stage": "differential",
+      "argv": [
+        "python3",
+        "quiet_console.py",
+        "differential"
+      ],
+      "exit": 0,
+      "seconds": 2.252,
+      "output": "equal: 4 program lines; kernel records 297 reference, 3 candidate\nverbose.log: 19585 serial bytes with 'console=ttyS0 reboot=k panic=1 rdinit=/init'\nquiet.log: 245 serial bytes with 'console=ttyS0 reboot=k panic=1 rdinit=/init quiet'"
+    },
+    {
+      "stage": "mutation",
+      "argv": [
+        "python3",
+        "quiet_console.py",
+        "mutation"
+      ],
+      "exit": 0,
+      "seconds": 0.666,
+      "output": "checker rejected one changed program byte\nchecker rejected a dropped program line"
+    },
+    {
+      "stage": "proof",
+      "argv": [
+        "lean",
+        "+leanprover/lean4:v4.35.0",
+        "-DwarningAsError=true",
+        "Console.lean"
+      ],
+      "exit": 0,
+      "seconds": 0.317,
+      "output": ""
+    },
+    {
+      "stage": "benchmark",
+      "argv": [
+        "python3",
+        "quiet_console.py",
+        "benchmark"
+      ],
+      "exit": 0,
+      "seconds": 28.235,
+      "output": "1 initramfs.cpio [console=ttyS0 reboot=k panic=1 rdinit=/init] 1246.3 ms\n1 initramfs.cpio [console=ttyS0 reboot=k panic=1 rdinit=/init quiet] 617.3 ms\n2 initramfs.cpio [console=ttyS0 reboot=k panic=1 rdinit=/init] 996.8 ms\n2 initramfs.cpio [console=ttyS0 reboot=k panic=1 rdinit=/init quiet] 660.6 ms\n3 initramfs.cpio [console=ttyS0 reboot=k panic=1 rdinit=/init quiet] 625.0 ms\n3 initramfs.cpio [console=ttyS0 reboot=k panic=1 rdinit=/init] 1071.1 ms\n4 initramfs.cpio [console=ttyS0 reboot=k panic=1 rdinit=/init quiet] 695.0 ms\n4 initramfs.cpio [console=ttyS0 reboot=k panic=1 rdinit=/init] 1001.2 ms\n5 initramfs.cpio [console=ttyS0 reboot=k panic=1 rdinit=/init quiet] 601.1 ms\n5 initramfs.cpio [console=ttyS0 reboot=k panic=1 rdinit=/init] 1010.5 ms\n6 initramfs.cpio [console=ttyS0 reboot=k panic=1 rdinit=/init] 989.3 ms\n6 initramfs.cpio [console=ttyS0 reboot=k panic=1 rdinit=/init quiet] 579.6 ms\n7 initramfs.cpio [console=ttyS0 reboot=k panic=1 rdinit=/init quiet] 566.7 ms\n7 initramfs.cpio [console=ttyS0 reboot=k panic=1 rdinit=/init] 913.4 ms\n8 initramfs.cpio [console=ttyS0 reboot=k panic=1 rdinit=/init quiet] 539.5 ms\n8 initramfs.cpio [console=ttyS0 reboot=k panic=1 rdinit=/init] 898.1 ms\n9 initramfs.cpio [console=ttyS0 reboot=k panic=1 rdinit=/init quiet] 513.7 ms\n9 initramfs.cpio [console=ttyS0 reboot=k panic=1 rdinit=/init] 879.2 ms\n10 initramfs.cpio [console=ttyS0 reboot=k panic=1 rdinit=/init quiet] 527.3 ms\n10 initramfs.cpio [console=ttyS0 reboot=k panic=1 rdinit=/init] 862.4 ms\n11 initramfs.cpio [console=ttyS0 reboot=k panic=1 rdinit=/init] 934.0 ms\n11 initramfs.cpio [console=ttyS0 reboot=k panic=1 rdinit=/init quiet] 517.5 ms\n12 initramfs.cpio [console=ttyS0 reboot=k panic=1 rdinit=/init] 880.7 ms\n12 initramfs.cpio [console=ttyS0 reboot=k panic=1 rdinit=/init quiet] 491.9 ms\n13 initramfs.cpio [console=ttyS0 reboot=k panic=1 rdinit=/init] 931.7 ms\n13 initramfs.cpio [console=ttyS0 reboot=k panic=1 rdinit=/init quiet] 502.8 ms\n14 initramfs.cpio [console=ttyS0 reboot=k panic=1 rdinit=/init] 892.0 ms\n14 initramfs.cpio [console=ttyS0 reboot=k panic=1 rdinit=/init quiet] 491.1 ms\n15 initramfs.cpio [console=ttyS0 reboot=k panic=1 rdinit=/init quiet] 548.8 ms\n15 initramfs.cpio [console=ttyS0 reboot=k panic=1 rdinit=/init] 899.2 ms\n16 initramfs.cpio [console=ttyS0 reboot=k panic=1 rdinit=/init] 930.9 ms\n16 initramfs.cpio [console=ttyS0 reboot=k panic=1 rdinit=/init quiet] 498.1 ms\ninitramfs.cpio [console=ttyS0 reboot=k panic=1 rdinit=/init]: median 931.3 ms (range 862.4\u20131246.3)\ninitramfs.cpio [console=ttyS0 reboot=k panic=1 rdinit=/init quiet]: median 544.2 ms (range 491.1\u2013695.0)\nCandidate won 16/16 pairs; median paired improvement 41.49%"
+    }
+  ],
+  "passed": true
+}

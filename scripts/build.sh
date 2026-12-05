@@ -1,17 +1,21 @@
 #!/bin/sh
-# Build a gzip newc initramfs: static pid 1, the host bun binary, its glibc loader.
+# Build the guest tree (static pid 1, the host bun binary, its glibc loader) and pack it
+# as an ext4 root image plus raw and gzip newc initramfs images.
 set -eu
 cd "$(dirname "$0")/.."
 
 BUN="${BUN:-$(command -v bun)}"
 ROOT="out/rootfs"
-INITRAMFS="out/initramfs.cpio.gz"
+INITRAMFS="out/initramfs.cpio"
+ROOTFS="out/rootfs.ext4"
+ROOTFS_SIZE="${ROOTFS_SIZE:-512M}"
 
 rm -rf "$ROOT"
-mkdir -p "$ROOT/bin" "$ROOT/app" "$ROOT/lib64" "$ROOT/usr/lib" "$ROOT/etc" "$ROOT/proc" "$ROOT/sys" "$ROOT/tmp" "$ROOT/root"
+mkdir -p "$ROOT/bin" "$ROOT/app" "$ROOT/lib64" "$ROOT/usr/lib" "$ROOT/etc" "$ROOT/proc" "$ROOT/sys" "$ROOT/tmp" "$ROOT/root" "$ROOT/dev" "$ROOT/app/workloads"
 
 musl-gcc -static -Os -s -Wall -Wextra -o "$ROOT/init" guest/init.c
 cp guest/main.js "$ROOT/app/main.js"
+cp guest/workloads/*.js "$ROOT/app/workloads/"
 cp "$BUN" "$ROOT/bin/bun"
 chmod 755 "$ROOT/init" "$ROOT/bin/bun"
 
@@ -25,9 +29,15 @@ chmod 755 "$ROOT/lib64/ld-linux-x86-64.so.2" "$ROOT/usr/lib/"*.so* "$ROOT/lib/"*
 printf 'root:x:0:0:root:/root:/bin/false\n' > "$ROOT/etc/passwd"
 printf 'root:x:0:\n' > "$ROOT/etc/group"
 
-python3 scripts/pack-cpio.py "$ROOT" out/initramfs.cpio
-gzip -9 -c out/initramfs.cpio > "$INITRAMFS"
-rm -f out/initramfs.cpio
+python3 scripts/pack-cpio.py "$ROOT" "$INITRAMFS"
+gzip -9 -c "$INITRAMFS" > "$INITRAMFS.gz"
 
-echo "initramfs $INITRAMFS"
-ls -lh "$ROOT/bin/bun" "$INITRAMFS"
+
+# The same tree as an ext4 image for the pmem root. The user namespace makes every file
+# root-owned as in the cpio archive; 4 KiB blocks are required for DAX. The file is sparse.
+rm -f "$ROOTFS"
+unshare -r mke2fs -q -t ext4 -b 4096 -m 0 -O ^has_journal -E root_owner=0:0 \
+  -U 6b2f1c1e-0000-4000-8000-62756e6d6b72 -d "$ROOT" "$ROOTFS" "$ROOTFS_SIZE"
+debugfs -w -R "rmdir /lost+found" "$ROOTFS" >/dev/null 2>&1
+
+ls -lh "$INITRAMFS" "$INITRAMFS.gz" "$ROOTFS" "$ROOT/bin/bun"

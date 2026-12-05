@@ -1,0 +1,70 @@
+{
+  "target": "mjolnir-fast5-vs-raw",
+  "claim": "The decoded fast Zstandard candidate equals the pinned raw archive. Promotion requires the gate below, with the improvement also above the measured noise floor.",
+  "manifest_sha256": "fa9991b472875a38ca96b830bc4abcbf7f103d603ad43f165612f31ed2da0851",
+  "revision": "72a1430-dirty",
+  "gate": {
+    "rounds": 18,
+    "min_wins": 14,
+    "min_gain_percent": 5
+  },
+  "checks": [
+    {
+      "stage": "prepare",
+      "argv": [
+        "python3",
+        "fast_zstd.py",
+        "prepare"
+      ],
+      "exit": 0,
+      "seconds": 0.46,
+      "output": "initramfs.cpio: 114748388 bytes; sha256 88fa3d1df13b0157ac4902f6b395a3569e9a2d5568f290890a0e397e1288b81f\nfast5.cpio.zst: 77568118 bytes; sha256 30ecbf9655fb9481425708f73022e8920c6a69377639ca60584463e1b0f059dc\nhost 7.2.6-arch2-1 x86_64, guest kernel 744fe3745f5baaeba662d6fdf9425d1ff86bb9832414d58d0c69d4688d3feaf4, memory 512M, vcpus 1\ncloud-hypervisor v53.0\nMigration Protocol Versions: 0\n*** Zstandard CLI (64-bit) v1.5.7, by Yann Collet ***"
+    },
+    {
+      "stage": "differential",
+      "argv": [
+        "python3",
+        "fast_zstd.py",
+        "differential"
+      ],
+      "exit": 0,
+      "seconds": 0.355,
+      "output": "equal: 114748388 archive bytes"
+    },
+    {
+      "stage": "mutation",
+      "argv": [
+        "python3",
+        "fast_zstd.py",
+        "mutation"
+      ],
+      "exit": 0,
+      "seconds": 0.468,
+      "output": "checker rejected one changed byte"
+    },
+    {
+      "stage": "proof",
+      "argv": [
+        "lean",
+        "+leanprover/lean4:v4.35.0",
+        "-DwarningAsError=true",
+        "Archive.lean"
+      ],
+      "exit": 0,
+      "seconds": 0.252,
+      "output": ""
+    },
+    {
+      "stage": "benchmark",
+      "argv": [
+        "python3",
+        "fast_zstd.py",
+        "benchmark"
+      ],
+      "exit": 1,
+      "seconds": 13.722,
+      "output": "1 cand fast5.cpio.zst: ready 260.4 ms, exit 286.7 ms, VMM peak RSS 273.1 MiB\n1 ref-b initramfs.cpio: ready 192.0 ms, exit 226.1 ms, VMM peak RSS 307.1 MiB\n1 ref-a initramfs.cpio: ready 194.9 ms, exit 216.7 ms, VMM peak RSS 307.1 MiB\n2 ref-b initramfs.cpio: ready 191.5 ms, exit 218.0 ms, VMM peak RSS 307.1 MiB\n2 cand fast5.cpio.zst: ready 256.3 ms, exit 280.4 ms, VMM peak RSS 273.2 MiB\n2 ref-a initramfs.cpio: ready 192.7 ms, exit 221.7 ms, VMM peak RSS 306.9 MiB\n3 ref-a initramfs.cpio: ready 192.1 ms, exit 216.3 ms, VMM peak RSS 306.9 MiB\n3 ref-b initramfs.cpio: ready 189.7 ms, exit 218.4 ms, VMM peak RSS 309.1 MiB\n3 cand fast5.cpio.zst: ready 262.6 ms, exit 293.6 ms, VMM peak RSS 275.1 MiB\n4 cand fast5.cpio.zst: ready 242.2 ms, exit 271.4 ms, VMM peak RSS 273.1 MiB\n4 ref-a initramfs.cpio: ready 196.3 ms, exit 221.6 ms, VMM peak RSS 307.1 MiB\n4 ref-b initramfs.cpio: ready 188.9 ms, exit 216.2 ms, VMM peak RSS 305.0 MiB\n5 ref-b initramfs.cpio: ready 183.6 ms, exit 211.1 ms, VMM peak RSS 307.1 MiB\n5 ref-a initramfs.cpio: ready 193.0 ms, exit 214.9 ms, VMM peak RSS 307.1 MiB\n5 cand fast5.cpio.zst: ready 282.3 ms, exit 301.8 ms, VMM peak RSS 275.0 MiB\n6 ref-b initramfs.cpio: ready 188.2 ms, exit 212.2 ms, VMM peak RSS 306.9 MiB\n6 cand fast5.cpio.zst: ready 253.9 ms, exit 281.2 ms, VMM peak RSS 271.2 MiB\n6 ref-a initramfs.cpio: ready 193.4 ms, exit 219.8 ms, VMM peak RSS 307.1 MiB\n7 cand fast5.cpio.zst: ready 321.5 ms, exit 344.7 ms, VMM peak RSS 271.2 MiB\n7 ref-a initramfs.cpio: ready 189.6 ms, exit 212.6 ms, VMM peak RSS 305.2 MiB\n7 ref-b initramfs.cpio: ready 190.7 ms, exit 218.2 ms, VMM peak RSS 307.0 MiB\n8 ref-b initramfs.cpio: ready 193.2 ms, exit 219.6 ms, VMM peak RSS 307.0 MiB\n8 cand fast5.cpio.zst: ready 254.6 ms, exit 280.0 ms, VMM peak RSS 273.1 MiB\n8 ref-a initramfs.cpio: ready 195.0 ms, exit 223.6 ms, VMM peak RSS 307.0 MiB\n9 cand fast5.cpio.zst: ready 246.2 ms, exit 271.2 ms, VMM peak RSS 275.0 MiB\n9 ref-b initramfs.cpio: ready 194.6 ms, exit 224.5 ms, VMM peak RSS 307.0 MiB\n9 ref-a initramfs.cpio: ready 189.4 ms, exit 225.1 ms, VMM peak RSS 305.2 MiB\n10 cand fast5.cpio.zst: ready 253.4 ms, exit 284.5 ms, VMM peak RSS 275.1 MiB\n10 ref-b initramfs.cpio: ready 193.5 ms, exit 219.6 ms, VMM peak RSS 307.1 MiB\n10 ref-a initramfs.cpio: ready 191.3 ms, exit 225.3 ms, VMM peak RSS 307.1 MiB\n11 ref-b initramfs.cpio: ready 190.9 ms, exit 223.1 ms, VMM peak RSS 307.0 MiB\n11 ref-a initramfs.cpio: ready 195.1 ms, exit 223.9 ms, VMM peak RSS 307.1 MiB\n11 cand fast5.cpio.zst: ready 255.3 ms, exit 282.6 ms, VMM peak RSS 272.9 MiB\n12 ref-a initramfs.cpio: ready 192.5 ms, exit 220.1 ms, VMM peak RSS 307.1 MiB\n12 ref-b initramfs.cpio: ready 184.5 ms, exit 218.9 ms, VMM peak RSS 307.1 MiB\n12 cand fast5.cpio.zst: ready 250.6 ms, exit 276.9 ms, VMM peak RSS 275.0 MiB\n13 ref-a initramfs.cpio: ready 196.7 ms, exit 231.1 ms, VMM peak RSS 306.9 MiB\n13 cand fast5.cpio.zst: ready 261.9 ms, exit 283.6 ms, VMM peak RSS 274.9 MiB\n13 ref-b initramfs.cpio: ready 191.9 ms, exit 229.7 ms, VMM peak RSS 306.9 MiB\n14 ref-b initramfs.cpio: ready 191.9 ms, exit 213.7 ms, VMM peak RSS 307.1 MiB\n14 ref-a initramfs.cpio: ready 199.0 ms, exit 236.6 ms, VMM peak RSS 307.1 MiB\n14 cand fast5.cpio.zst: ready 248.2 ms, exit 278.1 ms, VMM peak RSS 273.1 MiB\n15 cand fast5.cpio.zst: ready 251.6 ms, exit 279.1 ms, VMM peak RSS 273.0 MiB\n15 ref-a initramfs.cpio: ready 194.4 ms, exit 224.1 ms, VMM peak RSS 307.1 MiB\n15 ref-b initramfs.cpio: ready 194.7 ms, exit 224.6 ms, VMM peak RSS 306.9 MiB\n16 ref-a initramfs.cpio: ready 193.8 ms, exit 231.6 ms, VMM peak RSS 307.0 MiB\n16 cand fast5.cpio.zst: ready 262.0 ms, exit 280.3 ms, VMM peak RSS 273.1 MiB\n16 ref-b initramfs.cpio: ready 189.9 ms, exit 225.4 ms, VMM peak RSS 307.1 MiB\n17 ref-a initramfs.cpio: ready 204.8 ms, exit 235.8 ms, VMM peak RSS 307.1 MiB\n17 cand fast5.cpio.zst: ready 252.7 ms, exit 286.8 ms, VMM peak RSS 273.1 MiB\n17 ref-b initramfs.cpio: ready 195.2 ms, exit 224.0 ms, VMM peak RSS 304.9 MiB\n18 ref-a initramfs.cpio: ready 192.8 ms, exit 226.7 ms, VMM peak RSS 307.1 MiB\n18 ref-b initramfs.cpio: ready 187.7 ms, exit 210.6 ms, VMM peak RSS 307.1 MiB\n18 cand fast5.cpio.zst: ready 249.1 ms, exit 281.1 ms, VMM peak RSS 273.1 MiB\nref-a initramfs.cpio: median ready 193.6 ms (range 189.4\u2013204.8)\nref-b initramfs.cpio: median ready 191.2 ms (range 183.6\u2013195.2)\ncand fast5.cpio.zst: median ready 254.3 ms (range 242.2\u2013321.5)\nReference against itself: median paired difference 2.06%, noise floor 4.56% (twice the median absolute difference)\nCandidate won 0/18 pairs (need 14); median paired improvement -31.09% (need 5.00%)\nGuard exit_ms: reference 223.8 ms, candidate 281.2 ms, change +25.6% (recorded only)\nGuard rss_mib: reference 307.1 MiB, candidate 273.1 MiB, change -11.1% (recorded only)\nGate rejected candidate"
+    }
+  ],
+  "passed": false
+}

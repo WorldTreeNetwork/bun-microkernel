@@ -1,0 +1,94 @@
+{
+  "target": "mjolnir-initcall-trim-vs-full-kernel-init",
+  "claim": "Skipping nine kernel initcalls for devices and features the guest does not use gives every corpus workload, including randomness and clock checks, the same console lines as the full kernel init on the same pmem root, adds no kernel warning or error, and leaves the image file unchanged. Promotion requires the gate below, with the improvement also above the measured noise floor.",
+  "manifest_sha256": "5f6fe4ac95d20be18c425a9bb23698ac129c2ca55ccb3818076c76ec8dc83cad",
+  "revision": "72a1430-dirty",
+  "gate": {
+    "rounds": 18,
+    "min_wins": 14,
+    "min_gain_percent": 10,
+    "max_exit_regression_percent": 5,
+    "max_rss_regression_percent": 5
+  },
+  "checks": [
+    {
+      "stage": "prepare",
+      "argv": [
+        "python3",
+        "initcall_trim.py",
+        "prepare"
+      ],
+      "exit": 0,
+      "seconds": 0.578,
+      "output": "initramfs.cpio: sha256 82e9ba3989f6f0e9c97f87ec0a4e14e14adcdd3d4690f8ed6630b5a0fe5575e6 (pinned build)\nrootfs.ext4: sha256 76ab4a5095e130ff50f5f46792a046541dd1930c608b31e9cf5b6b114f1bfe6b\nskip jent_mod_init: jitter-entropy RNG for the kernel crypto API\nskip loop_init: /dev/loop* block devices\nskip nvme_core_init: NVMe support (the VM has no NVMe device)\nskip virtio_rng_driver_init: /dev/hwrng from the hypervisor's virtio-rng device\nskip init_acpi_pm_clocksource: the ACPI PM timer as a backup clocksource\nskip param_sysfs_builtin_init: /sys/module/*/parameters for built-in drivers\nskip svm_init: KVM on AMD inside the guest (/dev/kvm)\nskip vmx_init: KVM on Intel inside the guest\nskip brd_init: /dev/ram* RAM disks\nhost 7.2.6-arch2-1 x86_64, guest kernel 744fe3745f5baaeba662d6fdf9425d1ff86bb9832414d58d0c69d4688d3feaf4, memory 512M, vcpus 1\ncloud-hypervisor v53.0\nMigration Protocol Versions: 0"
+    },
+    {
+      "stage": "attribution",
+      "argv": [
+        "python3",
+        "initcall_trim.py",
+        "attribution"
+      ],
+      "exit": 0,
+      "seconds": 11.757,
+      "output": "initcalls: median total 63.4 ms over 5 probe boots (initcall_debug adds overhead)\n    9.24 ms  skip  jent_mod_init\n    8.00 ms  keep  acpi_init\n    5.90 ms  keep  crypto_algapi_init\n    5.36 ms  skip  virtio_rng_driver_init\n    5.08 ms  keep  virtio_pmem_driver_init\n    4.60 ms  skip  init_acpi_pm_clocksource\n    4.01 ms  keep  sched_clock_init_late\n    3.58 ms  keep  ged_driver_init\n    2.63 ms  keep  virtio_pci_driver_init\n    2.38 ms  skip  nvme_core_init\n    2.34 ms  skip  loop_init\n    1.40 ms  skip  param_sysfs_builtin_init\n    1.12 ms  skip  brd_init\n    1.04 ms  keep  slab_sysfs_init\n    1.00 ms  skip  vmx_init\nskipped initcalls: 28.3 ms of 63.4 ms\npmem-full: median launch to Bun hello 133.8 ms over 5 boots\n  launch to kernel entry      32.1 ms   24.0%\n  kernel entry to pid 1       91.7 ms   68.6%\n  pid 1 to Bun hello           9.2 ms    6.9%\n  Bun hello to VMM exit       27.3 ms  (after the measured interval)\n  VMM peak RSS               116.6 MiB"
+    },
+    {
+      "stage": "differential",
+      "argv": [
+        "python3",
+        "initcall_trim.py",
+        "differential"
+      ],
+      "exit": 0,
+      "seconds": 5.77,
+      "output": "hello: equal: 4 program lines in 1 candidate logs\nfileio: equal: 7 program lines in 1 candidate logs\ntimer: equal: 4 program lines in 1 candidate logs\nexit3: equal: 4 program lines in 1 candidate logs\nkill: equal: 4 program lines in 1 candidate logs\nfstree: equal: 33 program lines in 1 candidate logs\nentropy: equal: 11 program lines in 1 candidate logs\nno new kernel records in 7 candidate logs (reference records: 3)\nroot image unchanged after every workload"
+    },
+    {
+      "stage": "mutation",
+      "argv": [
+        "python3",
+        "initcall_trim.py",
+        "mutation"
+      ],
+      "exit": 0,
+      "seconds": 0.773,
+      "output": "checker rejected a log reporting repeated random bytes\nchecker rejected a real boot that also skipped chr_dev_init"
+    },
+    {
+      "stage": "proof",
+      "argv": [
+        "lean",
+        "+leanprover/lean4:v4.35.0",
+        "-DwarningAsError=true",
+        "Console.lean"
+      ],
+      "exit": 0,
+      "seconds": 0.279,
+      "output": ""
+    },
+    {
+      "stage": "benchmark",
+      "argv": [
+        "python3",
+        "initcall_trim.py",
+        "benchmark"
+      ],
+      "exit": 0,
+      "seconds": 9.72,
+      "output": "1 cand pmem-trimmed: ready 103.6 ms, exit 124.2 ms, VMM peak RSS 100.9 MiB\n1 ref-b pmem-full: ready 136.9 ms, exit 162.0 ms, VMM peak RSS 116.6 MiB\n1 ref-a pmem-full: ready 133.2 ms, exit 169.7 ms, VMM peak RSS 118.8 MiB\n2 ref-b pmem-full: ready 137.8 ms, exit 159.6 ms, VMM peak RSS 114.9 MiB\n2 cand pmem-trimmed: ready 95.6 ms, exit 117.4 ms, VMM peak RSS 100.7 MiB\n2 ref-a pmem-full: ready 139.7 ms, exit 173.0 ms, VMM peak RSS 118.8 MiB\n3 ref-a pmem-full: ready 137.2 ms, exit 171.6 ms, VMM peak RSS 116.8 MiB\n3 ref-b pmem-full: ready 136.0 ms, exit 175.0 ms, VMM peak RSS 116.7 MiB\n3 cand pmem-trimmed: ready 120.4 ms, exit 140.9 ms, VMM peak RSS 100.8 MiB\n4 cand pmem-trimmed: ready 105.7 ms, exit 138.8 ms, VMM peak RSS 100.8 MiB\n4 ref-a pmem-full: ready 134.0 ms, exit 159.9 ms, VMM peak RSS 114.5 MiB\n4 ref-b pmem-full: ready 176.3 ms, exit 204.9 ms, VMM peak RSS 114.7 MiB\n5 ref-b pmem-full: ready 138.4 ms, exit 167.2 ms, VMM peak RSS 116.6 MiB\n5 ref-a pmem-full: ready 129.9 ms, exit 159.7 ms, VMM peak RSS 114.9 MiB\n5 cand pmem-trimmed: ready 99.9 ms, exit 121.6 ms, VMM peak RSS 102.8 MiB\n6 ref-b pmem-full: ready 135.8 ms, exit 161.8 ms, VMM peak RSS 116.9 MiB\n6 cand pmem-trimmed: ready 110.1 ms, exit 144.5 ms, VMM peak RSS 100.8 MiB\n6 ref-a pmem-full: ready 135.6 ms, exit 162.0 ms, VMM peak RSS 116.8 MiB\n7 cand pmem-trimmed: ready 109.0 ms, exit 133.0 ms, VMM peak RSS 100.9 MiB\n7 ref-a pmem-full: ready 139.7 ms, exit 163.8 ms, VMM peak RSS 118.8 MiB\n7 ref-b pmem-full: ready 137.4 ms, exit 170.3 ms, VMM peak RSS 114.8 MiB\n8 ref-b pmem-full: ready 135.6 ms, exit 160.7 ms, VMM peak RSS 118.8 MiB\n8 cand pmem-trimmed: ready 99.5 ms, exit 131.5 ms, VMM peak RSS 100.6 MiB\n8 ref-a pmem-full: ready 140.9 ms, exit 169.6 ms, VMM peak RSS 116.8 MiB\n9 cand pmem-trimmed: ready 110.4 ms, exit 146.7 ms, VMM peak RSS 100.8 MiB\n9 ref-b pmem-full: ready 148.6 ms, exit 174.7 ms, VMM peak RSS 116.8 MiB\n9 ref-a pmem-full: ready 141.8 ms, exit 173.7 ms, VMM peak RSS 116.8 MiB\n10 cand pmem-trimmed: ready 118.5 ms, exit 150.5 ms, VMM peak RSS 100.8 MiB\n10 ref-b pmem-full: ready 128.0 ms, exit 148.3 ms, VMM peak RSS 116.8 MiB\n10 ref-a pmem-full: ready 147.0 ms, exit 172.3 ms, VMM peak RSS 118.8 MiB\n11 ref-b pmem-full: ready 138.3 ms, exit 164.5 ms, VMM peak RSS 116.8 MiB\n11 ref-a pmem-full: ready 135.5 ms, exit 162.7 ms, VMM peak RSS 118.8 MiB\n11 cand pmem-trimmed: ready 104.3 ms, exit 132.8 ms, VMM peak RSS 100.6 MiB\n12 ref-a pmem-full: ready 128.0 ms, exit 156.3 ms, VMM peak RSS 114.7 MiB\n12 ref-b pmem-full: ready 140.9 ms, exit 176.1 ms, VMM peak RSS 116.8 MiB\n12 cand pmem-trimmed: ready 117.5 ms, exit 148.2 ms, VMM peak RSS 100.8 MiB\n13 ref-a pmem-full: ready 134.1 ms, exit 173.1 ms, VMM peak RSS 118.6 MiB\n13 cand pmem-trimmed: ready 108.5 ms, exit 138.4 ms, VMM peak RSS 102.8 MiB\n13 ref-b pmem-full: ready 133.1 ms, exit 165.2 ms, VMM peak RSS 116.8 MiB\n14 ref-b pmem-full: ready 143.0 ms, exit 169.4 ms, VMM peak RSS 116.8 MiB\n14 ref-a pmem-full: ready 137.0 ms, exit 162.0 ms, VMM peak RSS 116.8 MiB\n14 cand pmem-trimmed: ready 109.5 ms, exit 141.7 ms, VMM peak RSS 100.8 MiB\n15 cand pmem-trimmed: ready 106.2 ms, exit 140.6 ms, VMM peak RSS 102.8 MiB\n15 ref-a pmem-full: ready 146.8 ms, exit 169.5 ms, VMM peak RSS 116.9 MiB\n15 ref-b pmem-full: ready 128.1 ms, exit 159.9 ms, VMM peak RSS 114.8 MiB\n16 ref-a pmem-full: ready 132.4 ms, exit 164.6 ms, VMM peak RSS 116.6 MiB\n16 cand pmem-trimmed: ready 112.4 ms, exit 146.8 ms, VMM peak RSS 100.6 MiB\n16 ref-b pmem-full: ready 134.6 ms, exit 163.4 ms, VMM peak RSS 116.9 MiB\n17 ref-a pmem-full: ready 137.1 ms, exit 164.5 ms, VMM peak RSS 116.9 MiB\n17 cand pmem-trimmed: ready 107.6 ms, exit 141.9 ms, VMM peak RSS 102.6 MiB\n17 ref-b pmem-full: ready 132.1 ms, exit 171.1 ms, VMM peak RSS 116.6 MiB\n18 ref-a pmem-full: ready 138.2 ms, exit 159.9 ms, VMM peak RSS 116.8 MiB\n18 ref-b pmem-full: ready 137.7 ms, exit 167.1 ms, VMM peak RSS 116.8 MiB\n18 cand pmem-trimmed: ready 120.0 ms, exit 146.3 ms, VMM peak RSS 100.6 MiB\nref-a pmem-full: median ready 137.0 ms (range 128.0\u2013147.0)\nref-b pmem-full: median ready 137.2 ms (range 128.0\u2013176.3)\ncand pmem-trimmed: median ready 108.8 ms (range 95.6\u2013120.4)\nReference against itself: median paired difference 0.12%, noise floor 6.39% (twice the median absolute difference)\nCandidate won 18/18 pairs (need 14); median paired improvement 21.30% (need 10.00%)\nGuard exit_ms: reference 164.5 ms, candidate 140.7 ms, change -14.5% (limit +5%)\nGuard rss_mib: reference 116.8 MiB, candidate 100.8 MiB, change -13.7% (limit +5%)\nGate accepted candidate\nevery measured boot checked against the reference: equal: 4 program lines in 54 candidate logs\nno new kernel records in 18 candidate logs (reference records: 3)"
+    },
+    {
+      "stage": "promote",
+      "argv": [
+        "python3",
+        "initcall_trim.py",
+        "promote"
+      ],
+      "exit": 0,
+      "seconds": 0.049,
+      "output": "scripts/defaults.sh now sets INITCALL_BLACKLIST_DEFAULT=jent_mod_init,loop_init,nvme_core_init,virtio_rng_driver_init,init_acpi_pm_clocksource,param_sysfs_builtin_init,svm_init,vmx_init,brd_init"
+    }
+  ],
+  "passed": true
+}
