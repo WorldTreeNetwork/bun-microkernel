@@ -62,7 +62,28 @@ Look for `bun-microkernel: hello sum=10` followed by the Bun version, then `bun-
 2. Run `sh scripts/build.sh` after each change. It recreates `out/rootfs` with Bun, its runtime libraries, the program, and a static `/init`, then packs that tree as the ext4 root image `out/rootfs.ext4` and as `out/initramfs.cpio` with a gzip copy.
 3. Run `sh scripts/boot.sh`. You can boot the same image repeatedly. Each boot starts with a fresh guest filesystem and replaces the serial log. The guest can write anywhere on its root; those writes stay in host memory and never reach the image file.
 
-Inside the guest, [PID 1](guest/init.c) mounts the runtime filesystems, starts Mjolnir's boot agent if the VM has a vsock device, and starts `/bin/bun /app/main.js`. The agent logs to `/tmp/mjolnir-boot-agent.log` inside the guest, so the serial log holds only your program's output. Standard output and standard error go to the serial log. When Bun finishes, PID 1 records `bun-microkernel: exit <code>` or `bun-microkernel: signal <number>` and powers off the VM. Use that line to determine your program’s result. The launcher’s shell exit status belongs to Cloud Hypervisor.
+Inside the guest, [PID 1](guest/init.c) mounts the runtime filesystems, writes `/etc/resolv.conf` if the kernel configured DNS, starts Mjolnir's boot agent if the VM has a vsock device, and starts `/bin/bun /app/main.js` (with the host's environment when `MJ_ENV=vsock` is set; see [Environment, DNS and hosts](#environment-dns-and-hosts)). The agent logs to `/tmp/mjolnir-boot-agent.log` inside the guest, so the serial log holds only your program's output. Standard output and standard error go to the serial log. When Bun finishes, PID 1 records `bun-microkernel: exit <code>` or `bun-microkernel: signal <number>` and powers off the VM. Use that line to determine your program’s result. The launcher’s shell exit status belongs to Cloud Hypervisor.
+
+## Environment, DNS and hosts
+
+**Environment from the host.** With `MJ_ENV=vsock` on the kernel command line, the child of PID 1 that runs Bun first connects to the host (vsock CID 2, port 5100) and reads one environment frame. It then starts Bun with exactly `PATH=/bin`, `HOME=/root`, `BUN_APP` (from the command line, default `/app/main.js`) and the frame's pairs. A `HOME` pair replaces the default. Nothing else from the kernel command line reaches Bun, including `MJ_ENV` itself and `TMPDIR`. This is how Mjolnir delivers secrets without putting them on the command line, where any process in the guest could read them from `/proc/cmdline`.
+
+The frame, all integers big-endian:
+
+| Field | Size | Value |
+| --- | --- | --- |
+| magic | 4 | ASCII `MJE1` |
+| body length | u32 | 2–65536, counts everything after this field |
+| pair count | u16 | 0–128 (part of the body) |
+| per pair | u16, u32, bytes | key length, value length, key, value |
+
+The empty map is exactly `4d 4a 45 31 00 00 00 02 00 00`. Keys match `[A-Za-z_][A-Za-z0-9_]*`, are 1–128 bytes and distinct. `BUN_APP`, `PATH`, `LD_PRELOAD`, `LD_LIBRARY_PATH`, `LD_AUDIT` and `MJ_ENV` are refused. Values are strict UTF-8 (no overlong forms, surrogates or code points above U+10FFFF) without NUL. They may be empty and may contain newlines and `=`, which Bun sees verbatim. The host must close the connection after the frame: bytes after it are refused.
+
+The whole exchange, from connect to the end of the stream, has one 5-second deadline. The child validates the entire frame before using any of it. On any failure (no listener, timeout, a short, trailing, oversized or malformed frame, a duplicate or reserved key, an invalid value, or any `MJ_ENV` value other than `vsock`) it prints `bun-microkernel: env: <reason>` with no values and exits with status 78 before Bun runs. PID 1 then reports `bun-microkernel: exit 78` and powers off. Without `MJ_ENV`, Bun gets the environment it always did: PID 1's environment, which the kernel builds from unknown `NAME=value` command-line words, plus `HOME`, `PATH` and `TMPDIR`.
+
+The parser is [guest/envframe.h](guest/envframe.h). `sh scripts/test-envframe.sh` runs its unit tests on the host, with the system compiler under AddressSanitizer and again under musl. `python3 scripts/check-env.py` boots the image and plays the host side for good and bad frames, a missing listener and a silent one; `--net` adds the DNS check below and needs `sudo -n` for the TAP device.
+
+**DNS.** Before starting Bun, PID 1 copies `/proc/net/pnp` to `/etc/resolv.conf` when that file exists, which is when the kernel's `ip=` option configured the network. The kernel writes the DNS servers from the `ip=` word there (for example `ip=<guest>::<gateway>:<netmask>::eth0:off:8.8.8.8:1.1.1.1`). `/etc/resolv.conf` is always written as a regular file, after removing whatever was there, never as a symlink. The image ships `/etc/hosts` with `localhost` for `127.0.0.1` and `::1`, so `dns.lookup("localhost")` works without a network.
 
 ## What the host must provide
 

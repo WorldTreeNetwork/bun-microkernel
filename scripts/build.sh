@@ -38,6 +38,9 @@ chmod 755 "$ROOT/lib64/ld-linux-x86-64.so.2" "$ROOT/usr/lib/"*.so* "$ROOT/lib/"*
 
 printf 'root:x:0:0:root:/root:/bin/false\n' > "$ROOT/etc/passwd"
 printf 'root:x:0:\n' > "$ROOT/etc/group"
+# localhost for both resolvers. /etc/resolv.conf is not shipped: /init writes it from
+# /proc/net/pnp when the kernel's ip= option configured DNS servers.
+printf '127.0.0.1 localhost\n::1 localhost\n' > "$ROOT/etc/hosts"
 
 python3 scripts/pack-cpio.py "$ROOT" "$INITRAMFS"
 gzip -9 -c "$INITRAMFS" > "$INITRAMFS.gz"
