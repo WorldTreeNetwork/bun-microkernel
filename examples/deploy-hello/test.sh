@@ -4,8 +4,8 @@
 #   sh test.sh local             build, run the bundle alone on this host, check it
 #   sh test.sh deploy [KIND]     mj deploy this directory, check the live URL
 #
-# KIND is the guest the deploy must land on: linux (default, what today's Mjolnir
-# does with this manifest) or bun-microkernel (once Mjolnir reads [guest]).
+# KIND is the guest the deploy must land on: bun-microkernel (what this manifest asks
+# for) or linux (default; for a copy of the manifest without [guest]).
 # Set CHECK_SECRET=1 after `mj secrets set deploy-hello APP_SECRET=...` to require
 # that the service sees it. Deploy mode needs `mj login` (or the operator socket).
 set -eu

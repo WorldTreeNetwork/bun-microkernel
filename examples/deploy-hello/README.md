@@ -1,8 +1,9 @@
 # deploy-hello
 
 A Bun HTTP service for testing `mj deploy` with the bun-microkernel guest. Its
-`mjolnir.toml` asks for `[guest] base = "bun-microkernel"`. Today's Mjolnir ignores that
-table and deploys an ordinary Linux VM. The Mjolnir change that makes it work is
+`mjolnir.toml` asks for `[guest] base = "bun-microkernel"`, so Mjolnir builds it in an
+`ubuntu-24.04` build VM and serves it from the microkernel guest. Without `[guest]` the
+same app deploys to an ordinary Linux VM. The Mjolnir change is
 `openspec/changes/add-bun-microkernel-guest` in the Mjolnir repo.
 
 | Endpoint | Checks |
@@ -15,8 +16,8 @@ table and deploys an ordinary Linux VM. The Mjolnir change that makes it work is
 
 ```sh
 sh test.sh local                      # build, run the bundle alone on this host
-mj login && sh test.sh deploy         # deploy; today it must land on linux
-sh test.sh deploy bun-microkernel     # acceptance check once Mjolnir reads [guest]
+mj login && sh test.sh deploy bun-microkernel   # acceptance check
+sh test.sh deploy                     # without [guest], it must land on linux
 mj secrets set deploy-hello APP_SECRET=x && CHECK_SECRET=1 sh test.sh deploy bun-microkernel
 ```
 
