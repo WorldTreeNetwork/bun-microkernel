@@ -131,14 +131,22 @@ def paired_gate(variants, gate, tmp, pin, logs):
 
     same, changed = gains("ref-b"), gains("cand")
     noise = 2 * statistics.median(abs(g) for g in same)
-    required = max(gate["min_gain_percent"], noise)
     wins = sum(g > 0 for g in changed)
     gain = statistics.median(changed)
     print(f"Reference against itself: median paired difference {statistics.median(same):.2f}%, "
           f"noise floor {noise:.2f}% (twice the median absolute difference)")
-    print(f"Candidate won {wins}/{len(changed)} pairs (need {gate['min_wins']}); median paired "
-          f"improvement {gain:.2f}% (need {required:.2f}%)")
-    failed = wins < gate["min_wins"] or gain < required
+    if "max_ready_regression_percent" in gate:
+        # A cost check: the candidate adds a feature and may be slower, up to a stated limit.
+        # The noise floor is reported, not required, because no gain is claimed.
+        limit = gate["max_ready_regression_percent"]
+        print(f"Candidate won {wins}/{len(changed)} pairs (cost check, no minimum); median paired "
+              f"improvement {gain:.2f}% (need at least {-limit:.2f}%)")
+        failed = gain < -limit
+    else:
+        required = max(gate["min_gain_percent"], noise)
+        print(f"Candidate won {wins}/{len(changed)} pairs (need {gate['min_wins']}); median paired "
+              f"improvement {gain:.2f}% (need {required:.2f}%)")
+        failed = wins < gate["min_wins"] or gain < required
     for key, unit, limit in (("exit_ms", "ms", gate.get("max_exit_regression_percent")),
                              ("rss_mib", "MiB", gate.get("max_rss_regression_percent"))):
         ref, cand = median(samples["ref-a"], key), median(samples["cand"], key)

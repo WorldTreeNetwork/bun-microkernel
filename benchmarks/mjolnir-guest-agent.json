@@ -1,0 +1,93 @@
+{
+  "target": "mjolnir-boot-agent-price-check",
+  "claim": "Adding Mjolnir's boot agent to the image, with a vsock device attached, gives every corpus workload the same console lines as the committed image without a device (fstree differs only by the new /init, the added agent and the added linger.js workload, each matching the build), adds no kernel warning or error, and the agent answers ping, reseed_entropy and set_wall_time while Bun runs. Promotion requires the cost limits below; no gain is claimed.",
+  "manifest_sha256": "371550c3291e76c431bdf974445dbf465fdd83e47e0622a03d337724435195ce",
+  "revision": "9fba95d-dirty",
+  "gate": {
+    "rounds": 18,
+    "max_ready_regression_percent": 10,
+    "max_exit_regression_percent": 10,
+    "max_rss_regression_percent": 5
+  },
+  "checks": [
+    {
+      "stage": "prepare",
+      "argv": [
+        "python3",
+        "guest_agent.py",
+        "prepare"
+      ],
+      "exit": 0,
+      "seconds": 0.866,
+      "output": "reference archive: sha256 82e9ba3989f6f0e9c97f87ec0a4e14e14adcdd3d4690f8ed6630b5a0fe5575e6 (pinned pre-agent build)\ncandidate archive: sha256 1154ba61991ae77c8679acd6fdd001cdfbf6186d38c0dcf0c9c97b670530f389\nagent: 1337760 bytes, sha256 c29b483f90bf2615c3292cb7aacf07d2ac0f5a8523b34d9b0c560b7c09fba48a, mjolnir 11d0e9b4-dirty\nimage growth: archive 114750024 -> 116092320 bytes\nhost 7.2.6-arch2-1 x86_64, guest kernel 744fe3745f5baaeba662d6fdf9425d1ff86bb9832414d58d0c69d4688d3feaf4, memory 512M, vcpus 1\ncloud-hypervisor v53.0\nMigration Protocol Versions: 0"
+    },
+    {
+      "stage": "attribution",
+      "argv": [
+        "python3",
+        "guest_agent.py",
+        "attribution"
+      ],
+      "exit": 0,
+      "seconds": 18.585,
+      "output": "launch to first agent pong: median 141.7 ms over 5 boots (host polls every 2 ms; range 136.2-154.7)\npre-agent: median launch to Bun hello 144.4 ms over 5 boots\n  launch to kernel entry      38.5 ms   26.6%\n  kernel entry to pid 1       92.1 ms   63.8%\n  pid 1 to Bun hello           9.2 ms    6.4%\n  Bun hello to VMM exit       32.5 ms  (after the measured interval)\n  VMM peak RSS                98.1 MiB\nagent: median launch to Bun hello 151.7 ms over 5 boots\n  launch to kernel entry      33.7 ms   22.2%\n  kernel entry to pid 1      106.6 ms   70.3%\n  pid 1 to Bun hello          10.3 ms    6.8%\n  Bun hello to VMM exit       33.2 ms  (after the measured interval)\n  VMM peak RSS                94.6 MiB"
+    },
+    {
+      "stage": "differential",
+      "argv": [
+        "python3",
+        "guest_agent.py",
+        "differential"
+      ],
+      "exit": 0,
+      "seconds": 21.21,
+      "output": "hello: equal: 4 program lines in 2 candidate logs\nfileio: equal: 7 program lines in 2 candidate logs\ntimer: equal: 4 program lines in 2 candidate logs\nexit3: equal: 4 program lines in 2 candidate logs\nkill: equal: 4 program lines in 2 candidate logs\nfstree: listings equal except the new /init, the added agent and linger.js, each matching the build\nentropy: equal: 11 program lines in 2 candidate logs\nno new kernel records in 14 candidate logs (reference records: 2)\nagent ping: {'type': 'pong', 'id': '45c4fc6c16fedabe', 'agent': 'boot'}\nagent get_vmgenid: {'type': 'vmgenid_response', 'id': 'fca1c4a0b242f20a', 'ok': False, 'error': 'vmgenid sysfs missing'}\nagent reseed_entropy: {'type': 'reseed_entropy_response', 'id': 'a5bf1d91a504163d', 'ok': True, 'bytes': 32}\nagent set_wall_time: {'type': 'set_wall_time_response', 'id': '370f703cb6830be2', 'ok': True, 'realtime_secs': 1796437615, 'monotonic_stepped': False}\nagent answered ping, reseed_entropy (32 bytes credited) and set_wall_time while Bun ran\nwithout a vsock device no agent answers (ConnectionError: no pong within 10 s; errors seen: ['FileNotFoundError: [Errno 2] No such file or directory'])\nboth root images unchanged after every workload"
+    },
+    {
+      "stage": "mutation",
+      "argv": [
+        "python3",
+        "guest_agent.py",
+        "mutation"
+      ],
+      "exit": 0,
+      "seconds": 10.381,
+      "output": "checker rejected a log with a changed exit status\nfstree check rejected a listing with one changed library hash\nagent check rejected a real boot without the vsock transport (ConnectionError: no pong within 10 s; errors seen: ['ConnectionResetError: [Errno 104] Connection reset by peer', 'FileNotFoundError: [Errno 2] No such file or directory', 'TimeoutError: timed out'])"
+    },
+    {
+      "stage": "proof",
+      "argv": [
+        "lean",
+        "+leanprover/lean4:v4.35.0",
+        "-DwarningAsError=true",
+        "Console.lean"
+      ],
+      "exit": 0,
+      "seconds": 0.335,
+      "output": ""
+    },
+    {
+      "stage": "benchmark",
+      "argv": [
+        "python3",
+        "guest_agent.py",
+        "benchmark"
+      ],
+      "exit": 0,
+      "seconds": 12.934,
+      "output": "1 cand agent: ready 188.4 ms, exit 223.8 ms, VMM peak RSS 92.8 MiB\n1 ref-b pre-agent: ready 164.6 ms, exit 196.6 ms, VMM peak RSS 95.9 MiB\n1 ref-a pre-agent: ready 161.7 ms, exit 200.1 ms, VMM peak RSS 96.2 MiB\n2 ref-b pre-agent: ready 197.5 ms, exit 229.7 ms, VMM peak RSS 95.7 MiB\n2 cand agent: ready 349.2 ms, exit 391.9 ms, VMM peak RSS 95.4 MiB\n2 ref-a pre-agent: ready 187.2 ms, exit 218.0 ms, VMM peak RSS 96.2 MiB\n3 ref-a pre-agent: ready 177.7 ms, exit 225.9 ms, VMM peak RSS 94.0 MiB\n3 ref-b pre-agent: ready 162.2 ms, exit 191.4 ms, VMM peak RSS 95.8 MiB\n3 cand agent: ready 196.4 ms, exit 249.2 ms, VMM peak RSS 92.9 MiB\n4 cand agent: ready 185.2 ms, exit 215.8 ms, VMM peak RSS 94.4 MiB\n4 ref-a pre-agent: ready 181.6 ms, exit 221.2 ms, VMM peak RSS 95.9 MiB\n4 ref-b pre-agent: ready 171.5 ms, exit 213.6 ms, VMM peak RSS 96.2 MiB\n5 ref-b pre-agent: ready 167.5 ms, exit 202.8 ms, VMM peak RSS 95.9 MiB\n5 ref-a pre-agent: ready 150.6 ms, exit 186.0 ms, VMM peak RSS 96.3 MiB\n5 cand agent: ready 167.7 ms, exit 194.8 ms, VMM peak RSS 94.7 MiB\n6 ref-b pre-agent: ready 162.4 ms, exit 206.8 ms, VMM peak RSS 94.0 MiB\n6 cand agent: ready 195.0 ms, exit 238.6 ms, VMM peak RSS 94.6 MiB\n6 ref-a pre-agent: ready 169.7 ms, exit 199.0 ms, VMM peak RSS 96.4 MiB\n7 cand agent: ready 182.9 ms, exit 214.7 ms, VMM peak RSS 94.6 MiB\n7 ref-a pre-agent: ready 177.7 ms, exit 211.8 ms, VMM peak RSS 96.1 MiB\n7 ref-b pre-agent: ready 197.1 ms, exit 235.2 ms, VMM peak RSS 96.3 MiB\n8 ref-b pre-agent: ready 167.3 ms, exit 198.9 ms, VMM peak RSS 96.3 MiB\n8 cand agent: ready 169.9 ms, exit 202.5 ms, VMM peak RSS 94.7 MiB\n8 ref-a pre-agent: ready 155.4 ms, exit 181.6 ms, VMM peak RSS 96.2 MiB\n9 cand agent: ready 183.2 ms, exit 223.1 ms, VMM peak RSS 92.6 MiB\n9 ref-b pre-agent: ready 175.0 ms, exit 215.7 ms, VMM peak RSS 96.0 MiB\n9 ref-a pre-agent: ready 167.9 ms, exit 204.3 ms, VMM peak RSS 94.5 MiB\n10 cand agent: ready 195.7 ms, exit 253.6 ms, VMM peak RSS 94.7 MiB\n10 ref-b pre-agent: ready 174.6 ms, exit 215.6 ms, VMM peak RSS 96.1 MiB\n10 ref-a pre-agent: ready 167.6 ms, exit 209.7 ms, VMM peak RSS 95.9 MiB\n11 ref-b pre-agent: ready 162.3 ms, exit 188.0 ms, VMM peak RSS 94.4 MiB\n11 ref-a pre-agent: ready 205.2 ms, exit 249.0 ms, VMM peak RSS 96.4 MiB\n11 cand agent: ready 186.0 ms, exit 226.2 ms, VMM peak RSS 92.7 MiB\n12 ref-a pre-agent: ready 153.6 ms, exit 178.7 ms, VMM peak RSS 96.5 MiB\n12 ref-b pre-agent: ready 164.6 ms, exit 195.0 ms, VMM peak RSS 96.7 MiB\n12 cand agent: ready 174.7 ms, exit 206.2 ms, VMM peak RSS 92.6 MiB\n13 ref-a pre-agent: ready 162.8 ms, exit 212.4 ms, VMM peak RSS 96.1 MiB\n13 cand agent: ready 195.9 ms, exit 236.6 ms, VMM peak RSS 96.4 MiB\n13 ref-b pre-agent: ready 147.3 ms, exit 184.6 ms, VMM peak RSS 96.6 MiB\n14 ref-b pre-agent: ready 185.1 ms, exit 218.9 ms, VMM peak RSS 95.9 MiB\n14 ref-a pre-agent: ready 162.3 ms, exit 191.8 ms, VMM peak RSS 96.2 MiB\n14 cand agent: ready 178.6 ms, exit 205.1 ms, VMM peak RSS 94.6 MiB\n15 cand agent: ready 169.1 ms, exit 204.4 ms, VMM peak RSS 94.4 MiB\n15 ref-a pre-agent: ready 177.2 ms, exit 223.6 ms, VMM peak RSS 96.2 MiB\n15 ref-b pre-agent: ready 163.3 ms, exit 191.3 ms, VMM peak RSS 94.1 MiB\n16 ref-a pre-agent: ready 173.1 ms, exit 203.8 ms, VMM peak RSS 98.4 MiB\n16 cand agent: ready 158.0 ms, exit 189.3 ms, VMM peak RSS 94.8 MiB\n16 ref-b pre-agent: ready 150.6 ms, exit 191.5 ms, VMM peak RSS 96.1 MiB\n17 ref-a pre-agent: ready 153.5 ms, exit 184.3 ms, VMM peak RSS 96.6 MiB\n17 cand agent: ready 143.1 ms, exit 176.0 ms, VMM peak RSS 94.9 MiB\n17 ref-b pre-agent: ready 155.3 ms, exit 186.2 ms, VMM peak RSS 98.1 MiB\n18 ref-a pre-agent: ready 133.0 ms, exit 171.8 ms, VMM peak RSS 98.2 MiB\n18 ref-b pre-agent: ready 146.0 ms, exit 188.3 ms, VMM peak RSS 98.7 MiB\n18 cand agent: ready 131.2 ms, exit 167.8 ms, VMM peak RSS 95.9 MiB\nref-a pre-agent: median ready 167.8 ms (range 133.0\u2013205.2)\nref-b pre-agent: median ready 164.6 ms (range 146.0\u2013197.5)\ncand agent: median ready 183.1 ms (range 131.2\u2013349.2)\nReference against itself: median paired difference -2.96%, noise floor 15.54% (twice the median absolute difference)\nCandidate won 5/18 pairs (cost check, no minimum); median paired improvement -9.71% (need at least -10.00%)\nGuard exit_ms: reference 204.1 ms, candidate 215.3 ms, change +5.5% (limit +10%)\nGuard rss_mib: reference 96.2 MiB, candidate 94.6 MiB, change -1.7% (limit +5%)\nGate accepted candidate\nevery measured boot checked against the reference: equal: 4 program lines in 54 candidate logs\nno new kernel records in 18 candidate logs (reference records: 2)"
+    },
+    {
+      "stage": "promote",
+      "argv": [
+        "python3",
+        "guest_agent.py",
+        "promote"
+      ],
+      "exit": 0,
+      "seconds": 0.206,
+      "output": "scripts/defaults.sh now sets AGENT_VSOCK_DEFAULT=out/agent.vsock\nboot_target.BASELINE re-pinned to the agent build 1154ba61991ae77c8679acd6fdd001cdfbf6186d38c0dcf0c9c97b670530f389"
+    }
+  ],
+  "passed": true
+}

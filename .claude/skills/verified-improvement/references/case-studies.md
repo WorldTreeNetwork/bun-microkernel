@@ -59,3 +59,21 @@ milliseconds from launching the hypervisor to the program's first output line.
 - **Result:** 18 of 18, 21% against a 6% noise floor; memory −14%. Promoted.
 - **Lesson:** a 10–20 ms stall moved between core initcalls from boot to boot. Single
   probe boots misranked candidates; take medians over several before choosing.
+
+## 5. Accepted cost: Mjolnir's boot agent
+
+- **Not a gain:** the guest needed an agent so the host could reseed its random generator
+  and set its clock after a snapshot restore. The loop was used to price the change: the
+  gate allowed at most 10% later output and exit, and at most 5% more memory.
+- **Reference choice:** the committed image with no device, not the new image with the
+  agent switched off, so the price includes the image change, the new init and the device.
+- **Intended differences named exactly:** the file listing could differ only by the new
+  init, the agent and a new workload, each matching the bytes the build produced.
+- **Functional check of the addition:** a real boot answered the host's restore requests
+  while the program ran. The mutation was a real boot whose kernel lacked the vsock
+  transport. Its error was first misleading ("file not found" after the VM had exited),
+  so the client now reports every error seen while it waited.
+- **Result:** 9.7% slower in the recorded run and 4.9% in a recheck, against noise
+  floors of 15.5% and 14%. Both passed; promoted.
+- **Lesson:** when the noise floor exceeds the measured cost, a pass by 0.3 points is not a
+  precise figure. Re-run it and report the range.

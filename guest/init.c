@@ -1,5 +1,6 @@
-/* Pid 1. Mount the few filesystems Bun needs, run it, then power off.
-   Works as /init in an initramfs or on a writable disk root. */
+/* Pid 1. Mount the few filesystems Bun needs, start Mjolnir's boot agent when the VM
+   has a vsock device, run Bun, then power off. Works as /init in an initramfs or on a
+   writable disk root. */
 #include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>
@@ -38,6 +39,55 @@ static void power_off(void) {
   fprintf(stderr, "bun-microkernel: poweroff failed: %s\n", strerror(errno));
 }
 
+/* True when the hypervisor attached a virtio-vsock device (virtio device ID 19). */
+static int have_vsock_device(void) {
+  char path[64], id[16];
+  for (int i = 0; i < 32; i++) {
+    snprintf(path, sizeof path, "/sys/bus/virtio/devices/virtio%d/device", i);
+    int fd = open(path, O_RDONLY);
+    if (fd < 0)
+      return 0;
+    ssize_t n = read(fd, id, sizeof id - 1);
+    close(fd);
+    if (n > 0) {
+      id[n] = 0;
+      if (strtol(id, NULL, 16) == 19)
+        return 1;
+    }
+  }
+  return 0;
+}
+
+/* Start Mjolnir's boot agent beside Bun when there is a vsock device for it to serve.
+   Its log goes to tmpfs so the console carries only the program's output. */
+static void start_agent(void) {
+  static const char agent[] = "/bin/mjolnir-boot-agent";
+  if (access(agent, X_OK) != 0 || !have_vsock_device())
+    return;
+  pid_t pid = fork();
+  if (pid < 0) {
+    fprintf(stderr, "bun-microkernel: fork agent: %s\n", strerror(errno));
+    return;
+  }
+  if (pid == 0) {
+    int log = open("/tmp/mjolnir-boot-agent.log", O_WRONLY | O_CREAT | O_TRUNC, 0600);
+    if (log >= 0) {
+      dup2(log, 1);
+      dup2(log, 2);
+      close(log);
+    }
+    int null = open("/dev/null", O_RDONLY);
+    if (null >= 0) {
+      dup2(null, 0);
+      close(null);
+    }
+    char *argv[] = {"mjolnir-boot-agent", NULL};
+    char *envp[] = {"PATH=/bin", "HOME=/root", NULL};
+    execve(agent, argv, envp);
+    _exit(127);
+  }
+}
+
 int main(void) {
   mkdir_p("/proc", 0555);
   mkdir_p("/sys", 0555);
@@ -70,6 +120,7 @@ int main(void) {
 
   printf("bun-microkernel: init\n");
   fflush(stdout);
+  start_agent();
 
   pid_t pid = fork();
   if (pid < 0) {

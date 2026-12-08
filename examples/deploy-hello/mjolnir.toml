@@ -1,0 +1,22 @@
+# Deploy manifest for the bun-microkernel test app.
+#
+# Today's Mjolnir reads only the top-level keys and ignores [guest], so this deploys
+# to an ordinary Linux service VM. That makes it a working baseline. When Mjolnir
+# supports [guest] (Mjolnir change add-bun-microkernel-guest), the same file
+# deploys to the microkernel and test.sh checks that it did.
+
+name = "deploy-hello"
+runtime = "bun@1.4.5"       # also picks the guest's Bun: the newest pin built with 1.4.5
+steps = [
+  "bun install --frozen-lockfile",
+  "bun build src/server.ts --target=bun --outfile=dist/server.js",
+]
+start_command = "bun dist/server.js"
+port = 3000
+memory_mb = 256
+
+# Proposed. Not read by any Mjolnir release yet.
+[guest]
+base = "bun-microkernel"   # catalog alias, or a pin such as "bun-microkernel-1.4.5-20261205"
+files = ["public/**"]      # copied into the image at the same paths under /app
+# The entry is start_command's file. memory_mb defaults to 128 for this base.

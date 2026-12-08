@@ -9,6 +9,12 @@ ROOT="out/rootfs"
 INITRAMFS="out/initramfs.cpio"
 ROOTFS="out/rootfs.ext4"
 ROOTFS_SIZE="${ROOTFS_SIZE:-512M}"
+# Mjolnir's boot agent, from scripts/build-agent.sh. Set AGENT= to build an image without it.
+AGENT="${AGENT-out/mjolnir-boot-agent}"
+if [ -n "$AGENT" ] && [ ! -f "$AGENT" ]; then
+  echo "$AGENT is missing: run sh scripts/build-agent.sh, or set AGENT= to build without it" >&2
+  exit 1
+fi
 
 rm -rf "$ROOT"
 mkdir -p "$ROOT/bin" "$ROOT/app" "$ROOT/lib64" "$ROOT/usr/lib" "$ROOT/etc" "$ROOT/proc" "$ROOT/sys" "$ROOT/tmp" "$ROOT/root" "$ROOT/dev" "$ROOT/app/workloads"
@@ -18,6 +24,10 @@ cp guest/main.js "$ROOT/app/main.js"
 cp guest/workloads/*.js "$ROOT/app/workloads/"
 cp "$BUN" "$ROOT/bin/bun"
 chmod 755 "$ROOT/init" "$ROOT/bin/bun"
+if [ -n "$AGENT" ]; then
+  cp "$AGENT" "$ROOT/bin/mjolnir-boot-agent"
+  chmod 755 "$ROOT/bin/mjolnir-boot-agent"
+fi
 
 # DT_NEEDED names only. The loader searches /lib and /usr/lib. No ld.so.cache.
 mkdir -p "$ROOT/lib"

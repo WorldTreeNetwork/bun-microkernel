@@ -1,8 +1,8 @@
 """Adapters for the recorded Bun 1.4.5 image on the Mjolnir host.
 
-BASELINE is the raw archive built from the reviewed tree that added entropy.js to the
-workload corpus. Earlier reports name 88fa3d1d… (corpus without entropy.js) and
-a52a6c60… (hello only).
+BASELINE is the raw archive built from the reviewed tree that added Mjolnir's boot agent
+and linger.js (re-pinned by the guest-agent promotion). Earlier reports name 82e9ba39…
+(before the agent), 88fa3d1d… (corpus without entropy.js) and a52a6c60… (hello only).
 """
 import gzip
 import hashlib
@@ -12,7 +12,7 @@ import shutil
 import subprocess
 import sys
 
-BASELINE = "82e9ba3989f6f0e9c97f87ec0a4e14e14adcdd3d4690f8ed6630b5a0fe5575e6"
+BASELINE = "1154ba61991ae77c8679acd6fdd001cdfbf6186d38c0dcf0c9c97b670530f389"
 WORK = Path(os.environ["VERIFY_WORK"])
 REFERENCE = WORK / "reference.cpio"
 GZIP = WORK / "initramfs.cpio.gz"

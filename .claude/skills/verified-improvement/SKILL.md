@@ -109,6 +109,10 @@ apparent 2× win from CPU pinning disappeared once runs were interleaved. So:
 - **Wins.** Require most pairs to win, so one fast outlier cannot carry the median.
 - **Guards.** Record at least one cost metric besides the target (memory, total run time,
   size) and set a regression limit, so a win on one metric cannot hide a loss on another.
+- **Cost checks.** Not every pass is a gain. When a change adds something required
+  (an agent, a safety check), gate it on a maximum regression instead of a minimum
+  gain, and still run every other stage. Report the cost as a range if the noise floor
+  is larger than the measured cost.
 - **Compare within a run only.** Do not chain percentages or subtract medians across runs
   made at different times.
 - Put a timeout on every run. A failing variant can hang or loop forever.

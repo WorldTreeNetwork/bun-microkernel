@@ -1,6 +1,6 @@
 # bun-microkernel
 
-Run a Bun program in a one-vCPU Linux guest on a Mjolnir host. The launcher starts Cloud Hypervisor directly with Mjolnir’s PVH kernel. Mjolnir’s `mj spawn` workflow expects a virtiofs root and a guest agent. This guest boots from its own small root image and runs Bun as its only workload, so use `scripts/boot.sh` to launch it.
+Run a Bun program in a one-vCPU Linux guest on a Mjolnir host. The launcher starts Cloud Hypervisor directly with Mjolnir’s PVH kernel. The guest carries Mjolnir's boot agent, so Mjolnir can check it is ready, reseed its random generator and set its clock. Mjolnir's `mj spawn` workflow still expects a virtiofs root, though, while this guest boots from its own small root image and runs Bun as its only workload. Use `scripts/boot.sh` to launch it.
 
 ## Current numbers
 
@@ -12,6 +12,8 @@ Run a Bun program in a one-vCPU Linux guest on a Mjolnir host. The launcher star
 | Launch to hypervisor exit | 141 ms |
 | Hypervisor peak memory | 101 MiB |
 | Root image on disk | 110 MiB (512 MiB sparse file) |
+
+Those figures predate the [Mjolnir boot agent](#mjolnir-boot-agent), which the default has included since the next run. In two paired runs on a busy host, the agent and its vsock device delayed the hello by a median of 9.7% and 4.9%. On a quiet host that would be roughly 115–120 ms, but that has not been measured. The root image grew by 1.3 MiB.
 
 A 5-boot profile of the new default, taken right after that run, splits the time before the hello like this:
 
@@ -29,8 +31,9 @@ Each change to the launcher default passed a paired gate against the default bef
 | [Quiet kernel console](#quiet-kernel-console) | 931 → 544 ms | 16 of 16 wins, 41% | [report](benchmarks/mjolnir-quiet-console.json) |
 | [Root on persistent memory](#root-on-persistent-memory) | 195 → 136 ms | 18 of 18 wins, 30% | [report](benchmarks/mjolnir-pmem-root.json) |
 | [Skip unused kernel initcalls](#skipped-kernel-initcalls) | 137 → 109 ms | 18 of 18 wins, 21% | [report](benchmarks/mjolnir-initcall-trim.json) |
+| [Mjolnir boot agent](#mjolnir-boot-agent) (a cost, not a gain) | 166 → 183 ms | 9.7% slower, limit 10% | [report](benchmarks/mjolnir-guest-agent.json), [recheck](benchmarks/recheck-3/guest-agent.json) |
 
-Each row compares two configurations within one run. The host was much faster during the last two runs than during the first two, so the rows do not chain into one total. After each promotion, the earlier comparisons were re-run against the new default and every decision held ([after pmem root](benchmarks/recheck), [after initcall trim](benchmarks/recheck-2)).
+Each row compares two configurations within one run. Host speed varied a lot between runs, so the rows do not chain into one total. After each promotion, the earlier comparisons were re-run against the new default and every decision held ([after pmem root](benchmarks/recheck), [after initcall trim](benchmarks/recheck-2)).
 
 To measure the current default on your host after building:
 
@@ -40,11 +43,12 @@ python3 scripts/bench-boot.py --profile --variant pmem ROOT_MODE=pmem
 
 ## Run the included example
 
-On the x86-64 Mjolnir host, you need access to `/dev/kvm`, the kernel at `/var/lib/mjolnir/vmlinux-ch`, and Cloud Hypervisor at `/usr/local/bin/cloud-hypervisor`. Building the image requires `bun`, `musl-gcc`, `python3`, `gzip`, e2fsprogs (`mke2fs`, `debugfs`), and `unshare` with unprivileged user namespaces. The build expects the host’s glibc libraries under `/usr/lib` and its loader at `/usr/lib64/ld-linux-x86-64.so.2`.
+On the x86-64 Mjolnir host, you need access to `/dev/kvm`, the kernel at `/var/lib/mjolnir/vmlinux-ch`, and Cloud Hypervisor at `/usr/local/bin/cloud-hypervisor`. Building the image requires `bun`, `musl-gcc`, `python3`, `gzip`, e2fsprogs (`mke2fs`, `debugfs`), and `unshare` with unprivileged user namespaces. The build expects the host’s glibc libraries under `/usr/lib` and its loader at `/usr/lib64/ld-linux-x86-64.so.2`. Building the boot agent needs the Mjolnir source next to this repository (or at `MJOLNIR_SRC`) and Rust with the `x86_64-unknown-linux-musl` target.
 
-From the repository root, build the image, boot it, and read the guest output:
+From the repository root, build the agent and the image, boot it, and read the guest output:
 
 ```sh
+sh scripts/build-agent.sh
 sh scripts/build.sh
 sh scripts/boot.sh
 tail -n 20 out/serial.log
@@ -58,7 +62,30 @@ Look for `bun-microkernel: hello sum=10` followed by the Bun version, then `bun-
 2. Run `sh scripts/build.sh` after each change. It recreates `out/rootfs` with Bun, its runtime libraries, the program, and a static `/init`, then packs that tree as the ext4 root image `out/rootfs.ext4` and as `out/initramfs.cpio` with a gzip copy.
 3. Run `sh scripts/boot.sh`. You can boot the same image repeatedly. Each boot starts with a fresh guest filesystem and replaces the serial log. The guest can write anywhere on its root; those writes stay in host memory and never reach the image file.
 
-Inside the guest, [PID 1](guest/init.c) mounts the runtime filesystems and starts `/bin/bun /app/main.js`. Standard output and standard error go to the serial log. When Bun finishes, PID 1 records `bun-microkernel: exit <code>` or `bun-microkernel: signal <number>` and powers off the VM. Use that line to determine your program’s result. The launcher’s shell exit status belongs to Cloud Hypervisor.
+Inside the guest, [PID 1](guest/init.c) mounts the runtime filesystems, starts Mjolnir's boot agent if the VM has a vsock device, and starts `/bin/bun /app/main.js`. The agent logs to `/tmp/mjolnir-boot-agent.log` inside the guest, so the serial log holds only your program's output. Standard output and standard error go to the serial log. When Bun finishes, PID 1 records `bun-microkernel: exit <code>` or `bun-microkernel: signal <number>` and powers off the VM. Use that line to determine your program’s result. The launcher’s shell exit status belongs to Cloud Hypervisor.
+
+## What the host must provide
+
+The guest is deliberately minimal. It has no network and no shell, and it never repairs its own state after a snapshot. Anything it needs to run correctly beyond a one-shot boot is the host's job, and the host is meant to be Mjolnir. The guest carries Mjolnir's boot agent, but the agent only acts when the host sends it a request. `scripts/boot.sh` attaches the vsock device the agent listens on and sends nothing. It provides **none** of the rows marked "Mjolnir host" or "driven by Mjolnir". Runs started with `scripts/boot.sh` are correct only as fresh, one-shot boots that are never snapshotted.
+
+| Need | Who provides it | Without it |
+| --- | --- | --- |
+| Hardware virtualization (KVM) | Host kernel; Mjolnir manages the VMs | The guest has no KVM of its own (`svm_init` and `vmx_init` are skipped), so it cannot run nested VMs. |
+| Random seed at boot | The guest kernel, from the CPU's RDRAND and RDSEED | Nothing is missing on a cold boot. The generator is ready about 4 ms into boot. |
+| Fresh randomness after a snapshot restore | Guest agent, driven by Mjolnir: `reseed_entropy` credits 32 host bytes through `RNDADDENTROPY` before Mjolnir exposes the VM | Every copy restored from one snapshot shares the kernel's generator state and produces the same keys, nonces and UUIDs. The reseed does not reach Bun's own userspace generators, which keep their state either way. |
+| Correct wall clock after a snapshot restore | Guest agent, driven by Mjolnir: `set_wall_time` | `Date.now()` resumes at the time the snapshot was taken. |
+| Detecting a restore from inside the guest | Guest agent: `get_vmgenid` reads the VM generation ID, which the hypervisor changes on each restore | Not available with the current kernel. `/var/lib/mjolnir/vmlinux-ch` lacks the sysfs file Mjolnir's kernel build adds, so the agent answers `vmgenid sysfs missing`. |
+| Ongoing host entropy | Cloud Hypervisor's virtio-rng device | Not used. The guest skips `virtio_rng`, and the kernel generator does not need it after its boot seed. |
+| Fast vCPU start | Mjolnir host: keep one process holding a Linux core-scheduling cookie, so the kernel's core-scheduling switch stays on | The first VM on an idle host spends about 12 ms switching core scheduling on before its vCPU runs. Isolation is unaffected. Do not turn core scheduling off: SMT is on, and the guest would lose its protection against cross-hyperthread side channels. |
+| Readiness and liveness | Guest agent, driven by Mjolnir: `ping` on vsock port 5000 answers `"agent": "boot"` | Only the serial log and the `bun-microkernel: exit` line report state. |
+| Exec and console | Not provided | The boot agent accepts `pty_open`, but the image has no shell to run. Use the serial log. |
+
+Mjolnir cannot launch this guest yet. It still needs three changes:
+- a launch profile with a pmem root, this kernel command line and the skipped initcalls (it currently requires a virtio-fs root);
+- treating a `"boot"` ping answer as final, where today it waits for the full agent;
+- holding the core-scheduling cookie.
+
+Until those are in place, do not snapshot or clone these VMs.
 
 ## Configuration
 
@@ -67,6 +94,8 @@ Set overrides on the command that uses them. For example, `MEMORY=1G sh scripts/
 | Command | Variable | Default | Purpose |
 | --- | --- | --- | --- |
 | Build | `BUN` | `bun` on the host PATH | Bun executable to package |
+| Build | `AGENT` | `out/mjolnir-boot-agent` | Boot agent to include as `/bin/mjolnir-boot-agent`; set it empty to build without one |
+| Build agent | `MJOLNIR_SRC` | `../mjolnir` | Mjolnir source tree that [scripts/build-agent.sh](scripts/build-agent.sh) builds the agent from |
 | Boot | `KERNEL` | `/var/lib/mjolnir/vmlinux-ch` | PVH kernel |
 | Boot | `CLOUD_HYPERVISOR` | `/usr/local/bin/cloud-hypervisor` | Hypervisor executable |
 | Boot | `MEMORY` | `512M` | Guest RAM |
@@ -75,6 +104,8 @@ Set overrides on the command that uses them. For example, `MEMORY=1G sh scripts/
 | Boot | `ROOT_MODE` | `pmem`, from [scripts/defaults.sh](scripts/defaults.sh) | `pmem` maps the ext4 image as the root; `initramfs` unpacks the cpio archive |
 | Boot | `ROOTFS` | `out/rootfs.ext4` | Root image for `pmem` |
 | Boot | `INITRAMFS` | `out/initramfs.cpio` | Archive for `initramfs` (falls back to gzip for older builds) |
+| Boot | `AGENT_VSOCK` | `out/agent.vsock`, from [scripts/defaults.sh](scripts/defaults.sh) | Host Unix socket for the agent's vsock device; set it empty to attach no device, and the guest then does not start the agent |
+| Boot | `AGENT_CID` | `3` | Guest vsock context ID |
 | Boot | `APP` | `/app/main.js` | Program in the image to run, e.g. `/app/workloads/timer.js` |
 | Boot | `SERIAL` | `out/serial.log` | Guest console output file |
 | Boot | `CMDLINE` | depends on `ROOT_MODE`; see [scripts/boot.sh](scripts/boot.sh) | Kernel command line |
@@ -114,6 +145,30 @@ Seven programs ran on both kernels with the same output, including a new one tha
 
 ```sh
 python3 verified-opt/run.py verification/initcall-trim.json --attribute --promote > out/initcall-trim.json
+```
+
+## Mjolnir boot agent
+
+The image includes Mjolnir's boot agent, built from Mjolnir source by [scripts/build-agent.sh](scripts/build-agent.sh): a 1.3 MiB static binary. It is the minimal variant Mjolnir runs before its root switch. It answers readiness pings and restores a snapshot-safe state (`reseed_entropy`, `set_wall_time`), and it reads the VM generation ID. PID 1 starts it beside Bun only when the VM has a vsock device. The launcher attaches one by default.
+
+This change was a price check, not an optimization. The gate was set before any gated timing: the hello and the exit no more than 10% later, and hypervisor memory no more than 5% higher. It was not blind, because earlier exploratory runs had suggested the vsock device costs 3–9 ms.
+
+| Run | Hello, median paired change | Exit | Hypervisor memory | Noise floor |
+| --- | --- | --- | --- | --- |
+| [Recorded run](benchmarks/mjolnir-guest-agent.json) | 9.7% slower (166 → 183 ms) | 5.5% slower | 1.7% lower | 15.5% |
+| [Recheck](benchmarks/recheck-3/guest-agent.json) | 4.9% slower (171 → 177 ms) | 5.7% slower | 1.0% higher | 14.0% |
+
+The host was busy during both runs (desktop load), so absolute times are about 60% above the 109 ms headline. Both runs passed, but the first passed by only 0.3 points, and the noise floor was larger than the measured cost. Read the cost as "about 5–10%", not as a precise figure. Each run also had one candidate boot near 340 ms, about twice the median, with no matching reference outlier. Whether the agent causes that tail is not known.
+
+The reference was the committed image with no device; the candidate was the rebuilt image with a vsock device. Six programs printed the same console lines on the reference, on the candidate, and on the new image without a device. The file listing differed only by the new `/init`, the added agent and the added `linger.js` workload, each matching the bytes the build produced. During a `linger.js` boot, the agent answered `ping` (as `"boot"`), credited a 32-byte `reseed_entropy`, and accepted `set_wall_time` while Bun ran to a clean exit. No candidate boot printed a new kernel record. The mutation stage confirmed the checks can fail:
+- the console checker rejected a log with a changed exit status;
+- the listing check rejected one changed library hash;
+- the agent check rejected a real boot whose kernel skipped the virtio-vsock transport.
+
+What the timing does not cover: no host talks to the agent during the benchmark boots, so the cost of Mjolnir's pings and restore requests is not included.
+
+```sh
+python3 verified-opt/run.py verification/guest-agent.json --attribute --promote > out/guest-agent.json
 ```
 
 ## Initramfs encoding

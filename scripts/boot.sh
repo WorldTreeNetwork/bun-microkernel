@@ -43,6 +43,14 @@ INITCALL_BLACKLIST="${INITCALL_BLACKLIST-$INITCALL_BLACKLIST_DEFAULT}"
 
 mkdir -p out
 rm -f "$SERIAL"
+# Host socket for the guest agent's vsock device. Unset uses the default; empty attaches
+# no device, and the guest then does not start the agent. Unix socket paths are limited
+# to 107 bytes, so a relative path under the repository is the default.
+AGENT_VSOCK="${AGENT_VSOCK-$AGENT_VSOCK_DEFAULT}"
+if [ -n "$AGENT_VSOCK" ]; then
+  rm -f "$AGENT_VSOCK"
+  set -- "$@" --vsock "cid=${AGENT_CID:-3},socket=${AGENT_VSOCK}"
+fi
 
 exec "$CH" \
   --kernel "$KERNEL" \

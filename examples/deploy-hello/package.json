@@ -1,0 +1,12 @@
+{
+  "name": "deploy-hello",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "bun build src/server.ts --target=bun --outfile=dist/server.js",
+    "start": "bun dist/server.js"
+  },
+  "dependencies": {
+    "hono": "4.6.14"
+  }
+}
