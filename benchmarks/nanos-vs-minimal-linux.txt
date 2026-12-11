@@ -1,0 +1,62 @@
+1 cand nanos: ready 94.7 ms, exit 125.3 ms, VMM peak RSS 47.5 MiB
+1 ref-b linux: ready 121.0 ms, exit 157.5 ms, VMM peak RSS 65.7 MiB
+1 ref-a linux: ready 113.4 ms, exit 144.3 ms, VMM peak RSS 65.5 MiB
+2 ref-b linux: ready 111.8 ms, exit 155.1 ms, VMM peak RSS 65.7 MiB
+2 cand nanos: ready 73.8 ms, exit 102.7 ms, VMM peak RSS 47.6 MiB
+2 ref-a linux: ready 106.2 ms, exit 138.1 ms, VMM peak RSS 65.6 MiB
+3 ref-a linux: ready 113.2 ms, exit 155.4 ms, VMM peak RSS 65.6 MiB
+3 ref-b linux: ready 105.7 ms, exit 146.5 ms, VMM peak RSS 65.6 MiB
+3 cand nanos: ready 75.2 ms, exit 93.8 ms, VMM peak RSS 47.5 MiB
+4 cand nanos: ready 109.3 ms, exit 127.8 ms, VMM peak RSS 47.6 MiB
+4 ref-a linux: ready 134.8 ms, exit 174.9 ms, VMM peak RSS 65.6 MiB
+4 ref-b linux: ready 119.3 ms, exit 154.1 ms, VMM peak RSS 65.6 MiB
+5 ref-b linux: ready 118.0 ms, exit 153.3 ms, VMM peak RSS 63.7 MiB
+5 ref-a linux: ready 120.5 ms, exit 154.0 ms, VMM peak RSS 65.6 MiB
+5 cand nanos: ready 74.6 ms, exit 104.9 ms, VMM peak RSS 49.4 MiB
+6 ref-b linux: ready 118.3 ms, exit 161.7 ms, VMM peak RSS 65.7 MiB
+6 cand nanos: ready 82.0 ms, exit 107.6 ms, VMM peak RSS 47.5 MiB
+6 ref-a linux: ready 104.0 ms, exit 135.9 ms, VMM peak RSS 65.6 MiB
+7 cand nanos: ready 71.5 ms, exit 100.7 ms, VMM peak RSS 47.5 MiB
+7 ref-a linux: ready 105.0 ms, exit 134.8 ms, VMM peak RSS 65.6 MiB
+7 ref-b linux: ready 142.9 ms, exit 179.5 ms, VMM peak RSS 66.6 MiB
+8 ref-b linux: ready 134.2 ms, exit 168.5 ms, VMM peak RSS 71.7 MiB
+8 cand nanos: ready 119.6 ms, exit 142.7 ms, VMM peak RSS 83.0 MiB
+8 ref-a linux: ready 70.3 ms, exit 94.2 ms, VMM peak RSS 75.9 MiB
+9 cand nanos: ready 63.1 ms, exit 87.6 ms, VMM peak RSS 84.8 MiB
+9 ref-b linux: ready 68.3 ms, exit 100.5 ms, VMM peak RSS 75.9 MiB
+9 ref-a linux: ready 67.8 ms, exit 96.5 ms, VMM peak RSS 75.7 MiB
+10 cand nanos: ready 77.6 ms, exit 99.5 ms, VMM peak RSS 84.8 MiB
+10 ref-b linux: ready 80.6 ms, exit 109.6 ms, VMM peak RSS 75.9 MiB
+10 ref-a linux: ready 67.8 ms, exit 92.7 ms, VMM peak RSS 75.9 MiB
+11 ref-b linux: ready 100.1 ms, exit 124.1 ms, VMM peak RSS 75.6 MiB
+11 ref-a linux: ready 76.7 ms, exit 108.9 ms, VMM peak RSS 76.0 MiB
+11 cand nanos: ready 62.9 ms, exit 85.3 ms, VMM peak RSS 84.8 MiB
+12 ref-a linux: ready 82.5 ms, exit 114.5 ms, VMM peak RSS 77.9 MiB
+12 ref-b linux: ready 79.9 ms, exit 113.1 ms, VMM peak RSS 75.7 MiB
+12 cand nanos: ready 49.8 ms, exit 81.1 ms, VMM peak RSS 84.8 MiB
+13 ref-a linux: ready 87.1 ms, exit 126.1 ms, VMM peak RSS 77.8 MiB
+13 cand nanos: ready 64.2 ms, exit 93.1 ms, VMM peak RSS 84.7 MiB
+13 ref-b linux: ready 80.3 ms, exit 107.8 ms, VMM peak RSS 77.9 MiB
+14 ref-b linux: ready 85.4 ms, exit 111.6 ms, VMM peak RSS 77.7 MiB
+14 ref-a linux: ready 82.1 ms, exit 108.2 ms, VMM peak RSS 77.6 MiB
+14 cand nanos: ready 65.8 ms, exit 99.5 ms, VMM peak RSS 85.0 MiB
+15 cand nanos: ready 71.9 ms, exit 97.6 ms, VMM peak RSS 84.7 MiB
+15 ref-a linux: ready 72.2 ms, exit 105.4 ms, VMM peak RSS 77.6 MiB
+15 ref-b linux: ready 74.4 ms, exit 112.1 ms, VMM peak RSS 77.9 MiB
+16 ref-a linux: ready 85.3 ms, exit 117.6 ms, VMM peak RSS 77.6 MiB
+16 cand nanos: ready 69.5 ms, exit 103.5 ms, VMM peak RSS 84.8 MiB
+16 ref-b linux: ready 78.5 ms, exit 100.3 ms, VMM peak RSS 77.6 MiB
+17 ref-a linux: ready 77.0 ms, exit 106.7 ms, VMM peak RSS 77.5 MiB
+17 cand nanos: ready 69.9 ms, exit 102.6 ms, VMM peak RSS 85.0 MiB
+17 ref-b linux: ready 73.9 ms, exit 103.6 ms, VMM peak RSS 75.9 MiB
+18 ref-a linux: ready 89.7 ms, exit 137.9 ms, VMM peak RSS 75.7 MiB
+18 ref-b linux: ready 78.5 ms, exit 103.7 ms, VMM peak RSS 77.7 MiB
+18 cand nanos: ready 62.0 ms, exit 82.9 ms, VMM peak RSS 84.8 MiB
+ref-a linux: median ready 86.2 ms (range 67.8–134.8)
+ref-b linux: median ready 92.8 ms (range 68.3–142.9)
+cand nanos: median ready 71.7 ms (range 49.8–119.6)
+Reference against itself: median paired difference -1.91%, noise floor 14.50% (twice the median absolute difference)
+Candidate won 16/18 pairs (need 14); median paired improvement 19.37% (need 25.00%)
+Guard exit_ms: reference 121.9 ms, candidate 100.1 ms, change -17.9% (limit +5%)
+Guard rss_mib: reference 75.8 MiB, candidate 84.7 MiB, change +11.7% (limit +5%)
+Gate rejected candidate

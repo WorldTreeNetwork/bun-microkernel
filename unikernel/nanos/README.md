@@ -2,7 +2,11 @@
 
 An experiment: the same Bun binary and the same programs as the Linux guest, on a patched [Nanos](https://github.com/nanovms/nanos) kernel under Cloud Hypervisor. Started December 10, 2026. Background and the reasons this was expected to be hard are in [docs/research/unikernel](../../docs/research/unikernel/README.md).
 
-## Result
+## Production qualification
+
+The [December 11 qualification report](production.md) covers the current minimal Linux comparison, HTTP and TLS, DNS, forced stop and fresh restart, guest memory pressure, and concurrent launches. The paired gate still rejects promotion.
+
+## Original timing result
 
 Measured December 10, 2026 on the README's host (AMD Ryzen 5 5500U, Cloud Hypervisor v53.0, one vCPU, 512 MiB, Bun 1.4.5). The reference is the Linux guest with no boot agent device, because the Nanos guest has no agent. The gate was written before the recorded run: 14 of 18 wins, at least 25% faster, no more than 5% regression in exit time or hypervisor memory.
 
@@ -44,7 +48,7 @@ This is ten programs run once each, last on December 11 against the Linux guest 
 | `platform` | Power-off works. `panic=1` and `reboot=k` have no equivalent here | Every corpus boot |
 | `cpus` | Works with two vCPUs: Bun reports two, and two busy workers took 164 ms against 137 ms for one (741 against 507 ms on one vCPU) | One boot each |
 | `vsock` | The socket works: a program connected to host port 5100 and read the host's bytes. `MJ_ENV=vsock` and the boot agent are still missing | One boot |
-| `network` | Works with a static address: a `fetch` to the host over a TAP device returned 200. The address comes from `ipaddr=`, `netmask=` and `gateway=` words, not `ip=`. No DNS server can be given; Bun reported `127.0.0.1` | One boot |
+| `network` | Works with a static address: a `fetch` to the host over a TAP device returned 200. The address comes from `ipaddr=`, `netmask=` and `gateway=` words, not `ip=`. The launcher has no DNS option; Bun reported `127.0.0.1`. A later test image with `/etc/resolv.conf` resolved the fixture hostname | One boot |
 | `initramfs-root` | No equivalent | |
 | `hardening` | Stack protector, SMEP and kernel address randomisation. No page-table isolation or speculation mitigations were found | Source reading only |
 | `speed`, `diagnostics` | Not compared | |
@@ -116,12 +120,12 @@ python3 scripts/bench-boot.py --variant linux AGENT_VSOCK= --variant nanos LAUNC
 
 - **No boot agent.** Readiness ping, entropy reseed after a snapshot restore, wall-clock set and the generation ID have no equivalent. Do not snapshot or clone this guest.
 - **No environment over vsock.** The environment is fixed in the image, plus whatever the launcher puts on the kernel command line.
-- **Network barely tested.** One outbound HTTP request to the host. No DNS, TLS, inbound connection or IPv6 traffic.
+- **Network integration.** HTTP, TLS and DNS were exercised on an isolated IPv4 TAP. The normal launcher still needs network and resolver configuration. IPv6 traffic and production routing remain untested.
 - **Writes are not durable.** The pmem driver acknowledges flush requests without sending them. That is correct only while the image is attached with `discard_writes=on`.
 - **`/proc/self/fd` paths are not canonical.** They are the path the program opened, with any symbolic links and `..` left in.
-- **Two vCPUs were tried once**; the corpus and the timings used one.
+- **CPU coverage.** Lock contention and the HTTP service ran on two vCPUs. The corpus and paired boot timings used one.
 - **The image is not reproducible.** Two builds of the same inputs give different digests.
-- **Workloads beyond the corpus are untested**: HTTP serving, outbound TLS, child processes (impossible here), file watching, worker threads.
+- **Application coverage.** File watching and the production job itself remain untested. Nanos supports one process. HTTP serving, outbound TLS and a worker blocked on a file lock have dedicated probes.
 - **Every Bun or Nanos upgrade needs the corpus re-run.**
 
 ## A measurement trap
