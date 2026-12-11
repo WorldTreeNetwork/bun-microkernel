@@ -1,0 +1,90 @@
+diff --git a/src/kernel/init.c b/src/kernel/init.c
+index dfce542..e08c19f 100644
+--- a/src/kernel/init.c
++++ b/src/kernel/init.c
+@@ -911,8 +911,41 @@ static boolean vm_exit_match(u8 exit_code, tuple config, symbol option, boolean
+     return match_on_t;
+ }
+ 
++static boolean exit_reported;
++
++static string exit_report_prefix(void)
++{
++    tuple root = get_root_tuple();
++    return root ? get_string(root, sym(exit_report)) : 0;
++}
++
++void exit_report_init(void)
++{
++    string prefix = exit_report_prefix();
++    if (prefix)
++        rprintf("%b: init\n", prefix);
++}
++
++/* Returns true if the signal has been reported. */
++boolean exit_report_signal(int signum)
++{
++    string prefix = exit_report_prefix();
++    if (!prefix)
++        return false;
++    rprintf("%b: signal %d\n", prefix, signum);
++    exit_reported = true;
++    return true;
++}
++
+ void vm_exit(u8 code)
+ {
++    if (!exit_reported) {
++        string prefix = exit_report_prefix();
++        if (prefix) {
++            exit_reported = true;
++            rprintf("%b: exit %d\n", prefix, code);
++        }
++    }
+ #ifdef SMP_DUMP_FRAME_RETURN_COUNT
+     rprintf("cpu\tframe returns\n");
+     cpuinfo ci;
+diff --git a/src/kernel/kernel.h b/src/kernel/kernel.h
+index e28c665..d7d563d 100644
+--- a/src/kernel/kernel.h
++++ b/src/kernel/kernel.h
+@@ -790,6 +790,13 @@ void wakeup_or_interrupt_cpu_all();
+ closure_type(halt_handler, void, int status);
+ extern halt_handler vm_halt;
+ 
++/* Manifest option exit_report:<prefix>. When set, the kernel prints
++ * "<prefix>: init" before starting the program and "<prefix>: exit <code>" or
++ * "<prefix>: signal <number>" when it ends, so that a host reading the console
++ * can tell how the program finished. */
++void exit_report_init(void);
++boolean exit_report_signal(int signum);
++
+ sstring string_from_errno(int errno);
+ 
+ void early_debug_sstring(sstring s);
+diff --git a/src/kernel/stage3.c b/src/kernel/stage3.c
+index 5d74ae6..660e108 100644
+--- a/src/kernel/stage3.c
++++ b/src/kernel/stage3.c
+@@ -33,6 +33,7 @@ closure_function(3, 1, void, program_start,
+                      &bss_ro_after_init_end - &bss_ro_after_init_start,
+                      pageflags_memory());
+     bound(exec_started) = true;
++    exit_report_init();
+     exec_elf(bound(kp), bound(path), (status_handler)closure_self());
+ }
+ 
+diff --git a/src/unix/signal.c b/src/unix/signal.c
+index 82f0b62..ae30ade 100644
+--- a/src/unix/signal.c
++++ b/src/unix/signal.c
+@@ -1076,6 +1076,9 @@ static void default_signal_action(thread t, queued_signal qs)
+         /* ignore */
+         return;
+     }
++    /* with exit_report set, one line replaces the register dump */
++    if (exit_report_signal(signum))
++        kernel_shutdown(VM_EXIT_SIGNAL(signum));
+     if (signum != SIGTERM) {
+         dump_sig_info(t, qs);
+         if (frame_is_full(t->context.frame)) {

@@ -1,0 +1,18 @@
+diff --git a/src/drivers/acpi.c b/src/drivers/acpi.c
+index 74d6bb7..c15dd39 100644
+--- a/src/drivers/acpi.c
++++ b/src/drivers/acpi.c
+@@ -373,7 +373,12 @@ static void acpi_powerdown_init(kernel_heaps kh)
+     }
+     ACPI_OBJECT *obj = retb.Pointer;
+     halt_handler handler = 0;
+-    switch (obj->Package.Count) {
++    /* A hardware-reduced platform (e.g. cloud-hypervisor) has no PM1 control
++       blocks: it powers down through the Sleep Control register, whatever the
++       number of elements in its _S5 package. */
++    boolean hw_reduced = (((ACPI_TABLE_FADT *)fadt)->Flags & ACPI_FADT_HW_REDUCED) &&
++                         ((ACPI_TABLE_FADT *)fadt)->SleepControl.Address;
++    switch (hw_reduced && obj->Package.Count ? 1 : obj->Package.Count) {
+     case 0:
+         break;
+     case 1:

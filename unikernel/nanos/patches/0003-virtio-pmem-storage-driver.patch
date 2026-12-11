@@ -1,0 +1,193 @@
+diff --git a/platform/pc/Makefile b/platform/pc/Makefile
+index 67f0bfd..06c7580 100644
+--- a/platform/pc/Makefile
++++ b/platform/pc/Makefile
+@@ -91,6 +91,7 @@ SRCS-kernel.elf= \
+ 	$(SRCDIR)/virtio/virtio_net.c \
+ 	$(SRCDIR)/virtio/virtio_pci.c \
+ 	$(SRCDIR)/virtio/virtio_rng.c \
++	$(SRCDIR)/virtio/virtio_pmem.c \
+ 	$(SRCDIR)/virtio/virtio_storage.c \
+ 	$(SRCDIR)/virtio/virtio_scsi.c \
+ 	$(SRCDIR)/virtio/virtio_socket.c \
+diff --git a/platform/pc/service.c b/platform/pc/service.c
+index 7c79838..9e2c104 100644
+--- a/platform/pc/service.c
++++ b/platform/pc/service.c
+@@ -518,6 +518,7 @@ void detect_devices(kernel_heaps kh, storage_attach sa)
+ 
+         /* storage */
+         init_virtio_blk(kh, sa);
++        init_virtio_pmem(kh, sa);
+         init_virtio_scsi(kh, sa);
+         init_pvscsi(kh, sa);
+         init_nvme(kh, sa);
+diff --git a/src/virtio/virtio.h b/src/virtio/virtio.h
+index f1031b2..db46b1f 100644
+--- a/src/virtio/virtio.h
++++ b/src/virtio/virtio.h
+@@ -1,6 +1,7 @@
+ void init_virtio_9p(kernel_heaps kh);
+ void init_virtio_balloon(kernel_heaps kh);
+ void init_virtio_blk(kernel_heaps kh, storage_attach a);
++void init_virtio_pmem(kernel_heaps kh, storage_attach a);
+ void init_virtio_network(kernel_heaps kh);
+ void init_virtio_rng(kernel_heaps kh);
+ void init_virtio_scsi(kernel_heaps kh, storage_attach a);
+diff --git a/src/virtio/virtio_pmem.c b/src/virtio/virtio_pmem.c
+new file mode 100644
+index 0000000..7330fb3
+--- /dev/null
++++ b/src/virtio/virtio_pmem.c
+@@ -0,0 +1,151 @@
++/* virtio-pmem storage driver.
++ *
++ * The device exposes a range of guest-physical memory that the host backs
++ * with a file. The driver maps that range and serves block requests by
++ * copying to and from it, so a request completes without a VM exit and
++ * without waiting for an interrupt.
++ *
++ * Flush requests are acknowledged without being sent to the device: data
++ * written here is not guaranteed to reach the host file. This suits an image
++ * the host attaches with its writes discarded.
++ */
++
++#include <kernel.h>
++#include <storage.h>
++
++#include "virtio_internal.h"
++#include "virtio_pci.h"
++
++//#define VIRTIO_PMEM_DEBUG
++#ifdef VIRTIO_PMEM_DEBUG
++#define virtio_pmem_debug(x, ...) do {rprintf("vtpmem: " x, ##__VA_ARGS__);} while(0)
++#else
++#define virtio_pmem_debug(x, ...)
++#endif
++
++#define VIRTIO_ID_PMEM  27
++
++/* device configuration offsets */
++#define VIRTIO_PMEM_R_START_LOW     0
++#define VIRTIO_PMEM_R_START_HIGH    4
++#define VIRTIO_PMEM_R_SIZE_LOW      8
++#define VIRTIO_PMEM_R_SIZE_HIGH     12
++
++typedef struct vtpmem {
++    vtdev v;
++    closure_struct(storage_req_handler, req_handler);
++    struct virtqueue *command;
++    void *base;
++    u64 capacity;
++} *vtpmem;
++
++static void vtpmem_io_sg(vtpmem p, boolean write, sg_list sg, range blocks, status_handler sh)
++{
++    u64 offset = blocks.start * SECTOR_SIZE;
++    u64 remain = range_span(blocks) * SECTOR_SIZE;
++    if (offset + remain > p->capacity) {
++        apply(sh, timm("result", "pmem I/O beyond end of device"));
++        return;
++    }
++    while (remain > 0) {
++        sg_buf sgb = sg_list_head_peek(sg);
++        if (sgb == INVALID_ADDRESS) {
++            apply(sh, timm("result", "pmem I/O with short buffer list"));
++            return;
++        }
++        u64 length = MIN(remain, sg_buf_len(sgb));
++        if (write)
++            runtime_memcpy(p->base + offset, sgb->buf + sgb->offset, length);
++        else
++            runtime_memcpy(sgb->buf + sgb->offset, p->base + offset, length);
++        sg_consume(sg, length);
++        offset += length;
++        remain -= length;
++    }
++    async_apply_status_handler(sh, STATUS_OK);
++}
++
++static void vtpmem_io(vtpmem p, boolean write, void *buf, range blocks, status_handler sh)
++{
++    u64 offset = blocks.start * SECTOR_SIZE;
++    u64 length = range_span(blocks) * SECTOR_SIZE;
++    if (offset + length > p->capacity) {
++        apply(sh, timm("result", "pmem I/O beyond end of device"));
++        return;
++    }
++    if (write)
++        runtime_memcpy(p->base + offset, buf, length);
++    else
++        runtime_memcpy(buf, p->base + offset, length);
++    async_apply_status_handler(sh, STATUS_OK);
++}
++
++closure_func_basic(storage_req_handler, void, vtpmem_req_handler,
++                   storage_req req)
++{
++    vtpmem p = struct_from_field(closure_self(), vtpmem, req_handler);
++    switch (req->op) {
++    case STORAGE_OP_READSG:
++        vtpmem_io_sg(p, false, req->data, req->blocks, req->completion);
++        break;
++    case STORAGE_OP_WRITESG:
++        vtpmem_io_sg(p, true, req->data, req->blocks, req->completion);
++        break;
++    case STORAGE_OP_FLUSH:
++        async_apply_status_handler(req->completion, STATUS_OK);
++        break;
++    case STORAGE_OP_READ:
++        vtpmem_io(p, false, req->data, req->blocks, req->completion);
++        break;
++    case STORAGE_OP_WRITE:
++        vtpmem_io(p, true, req->data, req->blocks, req->completion);
++        break;
++    }
++}
++
++closure_function(4, 1, boolean, vtpci_pmem_probe,
++                 heap, general, heap, virtual, storage_attach, a, backed_heap, page_allocator,
++                 pci_dev d)
++{
++    if (!vtpci_probe(d, VIRTIO_ID_PMEM))
++        return false;
++    heap general = bound(general);
++    vtdev v = (vtdev)attach_vtpci(general, bound(page_allocator), d, 0);
++    vtpmem p = allocate(general, sizeof(struct vtpmem));
++    assert(p != INVALID_ADDRESS);
++    p->v = v;
++    u64 start = vtdev_cfg_read_4(v, VIRTIO_PMEM_R_START_LOW) |
++                ((u64)vtdev_cfg_read_4(v, VIRTIO_PMEM_R_START_HIGH) << 32);
++    p->capacity = vtdev_cfg_read_4(v, VIRTIO_PMEM_R_SIZE_LOW) |
++                  ((u64)vtdev_cfg_read_4(v, VIRTIO_PMEM_R_SIZE_HIGH) << 32);
++    virtio_pmem_debug("start 0x%lx, size 0x%lx\n", start, p->capacity);
++    if (!p->capacity || (start & PAGEMASK) || (p->capacity & PAGEMASK)) {
++        msg_err("vtpmem: unusable region (start 0x%lx, size 0x%lx)", start, p->capacity);
++        deallocate(general, p, sizeof(struct vtpmem));
++        return false;
++    }
++    u64 maplen = pad(p->capacity, PAGESIZE_2M);
++    p->base = allocate(bound(virtual), maplen);
++    if (p->base == INVALID_ADDRESS) {
++        msg_err("vtpmem: failed to allocate virtual address range");
++        deallocate(general, p, sizeof(struct vtpmem));
++        return false;
++    }
++    map(u64_from_pointer(p->base), start, p->capacity,
++        pageflags_writable(pageflags_noexec(pageflags_memory())));
++
++    /* the queue is only used for flush requests, which this driver does not send */
++    virtio_alloc_virtqueue(v, ss("virtio pmem"), 0, &p->command);
++    vtdev_set_status(v, VIRTIO_CONFIG_STATUS_DRIVER_OK);
++
++    apply(bound(a), init_closure_func(&p->req_handler, storage_req_handler, vtpmem_req_handler),
++          p->capacity, -1);
++    return true;
++}
++
++void init_virtio_pmem(kernel_heaps kh, storage_attach a)
++{
++    heap h = heap_locked(kh);
++    register_pci_driver(closure(h, vtpci_pmem_probe, h, (heap)heap_virtual_huge(kh), a,
++                                heap_linear_backed(kh)), 0);
++}

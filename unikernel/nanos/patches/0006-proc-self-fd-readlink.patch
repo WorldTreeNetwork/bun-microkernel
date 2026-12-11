@@ -1,0 +1,134 @@
+diff --git a/src/unix/syscall.c b/src/unix/syscall.c
+index 795a27c..cc10f7f 100755
+--- a/src/unix/syscall.c
++++ b/src/unix/syscall.c
+@@ -733,6 +733,8 @@ closure_func_basic(fdesc_close, sysreturn, file_close,
+     fsfile fsf = f->fsf;
+     if (fsf)
+         fsfile_release(fsf);
++    if (f->path)
++        deallocate_buffer(f->path);
+     file_release(f);
+     return io_complete(completion, 0);
+ }
+@@ -792,6 +794,7 @@ int unix_file_new(filesystem fs, tuple md, int type, int flags, fsfile fsf)
+     f->f.flags = flags;
+     f->fs = fs;
+     f->fsf = fsf;
++    f->path = 0;
+     u64 length;
+     if (fsf) {
+         if (flags & O_DIRECT) {
+@@ -893,9 +896,53 @@ int file_open(filesystem fs, tuple n, tuple parent, int flags, fsfile fsf)
+     return fd;
+ }
+ 
++/* Remember the absolute path a file was opened with, so that readlink() on
++ * /proc/self/fd/<fd> can return it. The path is not canonicalized: symbolic
++ * links and ".." components are kept as the program gave them. */
++static void file_record_path(int fd, filesystem cwd_fs, inode cwd, sstring name)
++{
++    fdesc d = fdesc_get(current->p, fd);
++    if (!d)
++        return;
++    int type = fdesc_type(d);
++    if ((type != FDESC_TYPE_REGULAR) && (type != FDESC_TYPE_DIRECTORY) &&
++        (type != FDESC_TYPE_SYMLINK))
++        goto out;
++    file f = (file)d;
++    if (f->path || (name.len == 0))
++        goto out;
++    heap h = heap_locked(get_kernel_heaps());
++    buffer b = allocate_buffer(h, name.len + 1);
++    if (b == INVALID_ADDRESS)
++        goto out;
++    if (name.ptr[0] != '/') {
++        char dir[512];
++        int len = file_get_path(cwd_fs, cwd, dir, sizeof(dir));   /* includes the string terminator */
++        if (len < 2) {
++            deallocate_buffer(b);
++            goto out;
++        }
++        boolean ok = buffer_write(b, dir, len - 1);
++        if (ok && (len > 2))    /* not the root directory */
++            ok = buffer_write(b, "/", 1);
++        if (!ok) {
++            deallocate_buffer(b);
++            goto out;
++        }
++    }
++    if (!buffer_write_sstring(b, name)) {
++        deallocate_buffer(b);
++        goto out;
++    }
++    f->path = b;
++  out:
++    fdesc_put(d);
++}
++
+ sysreturn open_internal(filesystem fs, inode cwd, sstring name, int flags,
+                         int mode)
+ {
++    filesystem cwd_fs = fs;
+     tuple n;
+     tuple parent;
+     int ret;
+@@ -945,6 +992,7 @@ sysreturn open_internal(filesystem fs, inode cwd, sstring name, int flags,
+     ret = file_open(fs, n, parent, flags, fsf);
+     if (ret < 0)
+         goto out;
++    file_record_path(ret, cwd_fs, cwd, name);
+ 
+     if (do_missing_files) {
+         for (int i = 0; i < vector_length(missing_files); i++) {
+@@ -1863,6 +1911,39 @@ static sysreturn readlink_internal(filesystem fs, inode cwd, sstring pathname, c
+     if (!fault_in_user_memory(buf, bufsiz, true)) {
+         return set_syscall_error(current, EFAULT);
+     }
++    /* /proc/self/fd/<fd>: the path the file descriptor was opened with */
++    static const char fd_prefix[] = "/proc/self/fd/";
++    const int fd_prefix_len = sizeof(fd_prefix) - 1;
++    if ((pathname.len > fd_prefix_len) &&
++        !runtime_memcmp(pathname.ptr, fd_prefix, fd_prefix_len)) {
++        u64 fd = 0;
++        boolean numeric = true;
++        for (int i = fd_prefix_len; i < pathname.len; i++) {
++            char c = pathname.ptr[i];
++            if ((c < '0') || (c > '9') || (fd > 0xffffff)) {
++                numeric = false;
++                break;
++            }
++            fd = fd * 10 + (c - '0');
++        }
++        if (numeric) {
++            fdesc d = fdesc_get(current->p, fd);
++            if (!d)
++                return -ENOENT;
++            sysreturn len = -ENOENT;
++            int type = fdesc_type(d);
++            if ((type == FDESC_TYPE_REGULAR) || (type == FDESC_TYPE_DIRECTORY) ||
++                (type == FDESC_TYPE_SYMLINK)) {
++                buffer path = ((file)d)->path;
++                if (path) {
++                    len = MIN(bufsiz, buffer_length(path));
++                    runtime_memcpy(buf, buffer_ref(path, 0), len);
++                }
++            }
++            fdesc_put(d);
++            return len;
++        }
++    }
+     tuple n;
+     int fss = filesystem_get_node(&fs, cwd, pathname, 0, &n, 0, 0);
+     if (fss != 0)
+diff --git a/src/unix/unix_internal.h b/src/unix/unix_internal.h
+--- a/src/unix/unix_internal.h
++++ b/src/unix/unix_internal.h
+@@ -447,6 +452,7 @@ struct file {
+     };
+     inode n;                /* filesystem inode number */
+     u64 offset;
++    buffer path;            /* absolute path the file was opened with (for /proc/self/fd) */
+     closure_struct(file_io, read);
+     closure_struct(file_io, write);
+     closure_struct(file_iov, readv);

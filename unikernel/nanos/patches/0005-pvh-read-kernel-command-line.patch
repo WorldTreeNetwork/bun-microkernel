@@ -1,0 +1,18 @@
+diff --git a/platform/pc/service.c b/platform/pc/service.c
+--- a/platform/pc/service.c
++++ b/platform/pc/service.c
+@@ -393,6 +393,14 @@ void init_service(u64 rdi, u64 rsi, hvm_start_info start_info)
+
+         do_setup_initmap = true;
+     } else if (start_info) {
++        /* PVH boot: the command line is a NUL-terminated string. */
++        if (start_info->cmdline_paddr) {
++            cmdline = pointer_from_u64(start_info->cmdline_paddr);
++            while (cmdline[cmdline_size])
++                cmdline_size++;
++            if (cmdline_size == 0)
++                cmdline = 0;
++        }
+         do_setup_initmap = true;
+     }
+

@@ -32,7 +32,10 @@ def boot(env, directory, pin=None, keep=None):
     """Boot once. Return milliseconds from launch to each milestone, and the VMM's peak RSS."""
     serial, vmm = directory / "serial.log", directory / "vmm.log"
     serial.unlink(missing_ok=True)
-    argv = ["sh", "scripts/boot.sh"]
+    # A variant may name another launcher with the same contract as scripts/boot.sh:
+    # it execs the hypervisor and writes the guest's serial output to $SERIAL.
+    env = dict(env)
+    argv = ["sh", env.pop("LAUNCHER", "scripts/boot.sh")]
     if pin:
         argv = ["taskset", "-c", pin, *argv]
     marks = {}

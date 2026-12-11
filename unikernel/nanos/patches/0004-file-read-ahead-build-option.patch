@@ -1,0 +1,30 @@
+diff --git a/src/unix/mmap.c b/src/unix/mmap.c
+index 33f737e..2d51c5f 100644
+--- a/src/unix/mmap.c
++++ b/src/unix/mmap.c
+@@ -83,7 +83,7 @@ closure_func_basic(thunk, void, pending_fault_complete)
+     demand_page_done(ctx, vaddr, s);
+     context_schedule_return(ctx);
+     if (pn) {
+-        if (range_valid(ra)) {
++        if (FILE_READAHEAD_DEFAULT && range_valid(ra)) {
+             if (range_span(ra) > FILE_READAHEAD_DEFAULT)
+                 ra.end = ra.start + FILE_READAHEAD_DEFAULT;
+             pagecache_node_fetch_pages(pn, ra, 0, 0);
+diff --git a/src/unix/unix_internal.h b/src/unix/unix_internal.h
+index e1d18da..e777a30 100644
+--- a/src/unix/unix_internal.h
++++ b/src/unix/unix_internal.h
+@@ -429,7 +429,12 @@ typedef struct fdesc {
+ 
+ #define IOV_MAX 1024
+ 
++/* Read-ahead after a file read or a file-backed page fault; 0 disables it.
++   With storage that completes without I/O latency (virtio-pmem), reading
++   ahead only adds copies. */
++#ifndef FILE_READAHEAD_DEFAULT
+ #define FILE_READAHEAD_DEFAULT  (128 * KB)
++#endif
+ 
+ struct file {
+     struct fdesc f;             /* must be first */
