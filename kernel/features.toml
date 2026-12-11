@@ -14,12 +14,14 @@
 #   host_words     word prefixes the host may add, only while the feature is in use
 #   forbid         words that break the feature
 #   max_vcpus      most virtual CPUs the kernel will start
+#   behaviors      shared launcher checks (scripts/test-features.py --behaviors GUEST)
 #   witness        options scripts/test-features.py removes to build a kernel that must
 #                  fail the feature's real boot check
 #
 # A kernel option that no feature lists is off: the fragment goes to `make allnoconfig`.
 
 [serial-console]
+behaviors = ["termination"]
 # The UART's interrupt comes from its ACPI description. Found by the legacy probe
 # instead, it gets no transmit interrupts: the guest runs and powers off, but the
 # program's lines never reach the console.
@@ -37,6 +39,7 @@ forbid = ["pnpacpi=off", "acpi=off"]
 witness = ["SERIAL_8250_PNP"]
 
 [platform]
+behaviors = ["termination"]
 note = "KVM guest under Cloud Hypervisor; a panic or a power-off ends the VM."
 required = true
 kernel = [
@@ -48,6 +51,7 @@ kernel = [
 cmdline = ["reboot=k", "panic=1"]
 
 [pvh-boot]
+behaviors = ["large-relative"]
 note = "Cloud Hypervisor loads the stripped ELF directly through the PVH entry point."
 required = true
 kernel = ["PVH"]
@@ -96,6 +100,7 @@ kernel = [
 ]
 
 [program-abi]
+behaviors = ["flock", "large-relative"]
 note = "What a Linux program expects from the kernel."
 required = true
 kernel = [

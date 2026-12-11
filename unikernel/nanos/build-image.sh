@@ -15,7 +15,7 @@ MANIFEST=out/nanos/bun.manifest
 [ -x "$MKFS" ] || { echo "$MKFS is missing: run sh unikernel/nanos/build-kernel.sh" >&2; exit 1; }
 
 rm -rf "$STAGE"
-mkdir -p "$STAGE"
+sh scripts/build-guest-checks.sh "$STAGE/checks"
 printf 'root:x:0:0:root:/root:/bin/false\n' > "$STAGE/passwd"
 printf 'root:x:0:\n' > "$STAGE/group"
 printf '127.0.0.1 localhost\n::1 localhost\n' > "$STAGE/hosts"
@@ -32,6 +32,9 @@ libs() {
   echo 'bin:(children:('; file bun "$BUN"; echo '))'
   echo 'app:(children:('
   file main.js "$PWD/guest/main.js"
+  echo 'checks:(children:('
+  for w in "$STAGE"/checks/*.js; do file "$(basename "$w")" "$PWD/$w"; done
+  echo '))'
   echo 'workloads:(children:('
   for w in guest/workloads/*.js; do file "$(basename "$w")" "$PWD/$w"; done
   echo '))))'

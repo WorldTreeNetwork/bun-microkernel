@@ -26,7 +26,7 @@ TABLE = ROOT / "kernel/features.toml"
 FRAGMENT = ROOT / "kernel/bun-guest.config"
 SHELL = ROOT / "scripts/features.sh"
 FIELDS = {"note", "required", "group", "device", "kernel", "cmdline", "default_words",
-          "host_words", "forbid", "max_vcpus", "witness"}
+          "host_words", "forbid", "max_vcpus", "witness", "behaviors"}
 
 
 def load(path=TABLE):
@@ -230,7 +230,7 @@ def manifest(table, kernel):
     source = subprocess.run(["git", "-C", ROOT / "out/kernel/linux", "rev-parse", "HEAD"],
                             capture_output=True, text=True).stdout.strip()
     keep = ("note", "required", "group", "device", "cmdline", "default_words", "host_words",
-            "forbid", "max_vcpus")
+            "forbid", "max_vcpus", "behaviors")
     return {
         "kernel": {"file": kernel.name, "sha256": sha256(kernel), "format": "elf-pvh",
                    "linux_version": version[1] if version else None,

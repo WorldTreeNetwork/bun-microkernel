@@ -193,6 +193,8 @@ The table refuses:
 
 Words no feature owns, such as `cryptomgr.notests` or `BUN_APP=`, pass.
 
+After rebuilding the guest image, run `python3 scripts/test-features.py --behaviors linux` to check exclusive file locking, launching a large script by relative path, and VM power-off after a program exits or receives SIGKILL. The default feature suite also runs these Linux checks. With both images built, `--behaviors both` runs the same checks on both launchers. [Nanos results](unikernel/nanos/README.md#repeatable-launcher-checks)
+
 `python3 scripts/test-features.py` shows that each rule is real. For seven features it builds a kernel without one of the feature's options and runs the feature's boot check; the unchanged kernel must pass and the mutant must fail. It does the same for each forbidden word. In the [December 10 run](benchmarks/feature-table.json) all nine passed:
 
 | Feature | Kernel built without | What fails |

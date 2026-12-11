@@ -9,7 +9,11 @@ byte-identical to the launcher's kernel.
 
 Takes about ten minutes. The network check needs `sudo -n` for a TAP device and is
 skipped without it. Writes benchmarks/feature-table.json.
+
+Use --behaviors linux, nanos, or both to check the table's guest-visible behaviors
+with the built images, without rebuilding kernels. Any failed guest check exits 1.
 """
+import argparse
 import datetime
 import json
 import os
@@ -24,20 +28,67 @@ ROOT = features.ROOT
 WORK = ROOT / "out/kernel/feature-test"
 BUILD = WORK / "build"
 REPORT = ROOT / "benchmarks/feature-table.json"
-SUDO = subprocess.run(["sudo", "-n", "true"], capture_output=True).returncode == 0
+LAUNCHERS = {"linux": "scripts/boot.sh", "nanos": "unikernel/nanos/boot.sh"}
+
+
+def launch(guest, serial, **settings):
+    """Only a successful hypervisor exit makes the serial log eligible to pass."""
+    serial.unlink(missing_ok=True)
+    env = dict(os.environ, SERIAL=str(serial), AGENT_VSOCK="", **settings)
+    try:
+        run = subprocess.run(["sh", LAUNCHERS[guest]], cwd=ROOT, env=env, timeout=15,
+                             capture_output=True)
+    except subprocess.TimeoutExpired:
+        return "", "timed out waiting for VM exit"
+    if run.returncode:
+        detail = run.stderr.decode(errors="replace").strip()
+        return "", f"launcher exited {run.returncode} {detail}".strip()
+    if not serial.exists():
+        return "", "missing serial log"
+    return serial.read_text(errors="replace"), ""
 
 
 def boot(kernel, name, **settings):
-    """Boot through the launcher; return the serial log, empty if the boot hung."""
-    serial = WORK / f"{name}.log"
-    serial.unlink(missing_ok=True)
-    env = dict(os.environ, KERNEL=str(kernel), SERIAL=str(serial), AGENT_VSOCK="", **settings)
-    try:
-        subprocess.run(["sh", "scripts/boot.sh"], cwd=ROOT, env=env, timeout=15,
-                       capture_output=True)
-    except subprocess.TimeoutExpired:
-        pass
-    return serial.read_text(errors="replace") if serial.exists() else ""
+    log, error = launch("linux", WORK / f"{name}.log", KERNEL=str(kernel), **settings)
+    if error:
+        print(f"{name}: {error}", flush=True)
+    return log
+
+
+# One boot per case. A behavior shared by two features runs once per guest.
+BEHAVIORS = {
+    "flock": [("/app/checks/flock.js", "flock: contended then acquired", "exit 0")],
+    "large-relative": [("./app/checks/large-relative.js", "large-relative: selected", "exit 0")],
+    "termination": [
+        ("/app/workloads/exit3.js", "exit3: leaving with status 3", "exit 3"),
+        ("/app/workloads/kill.js", "kill: sending SIGKILL to self", "signal 9"),
+    ],
+}
+
+
+def check_behaviors(table, guests):
+    names = dict.fromkeys(name for feature in table.values() for name in feature.get("behaviors", []))
+    if names.keys() != BEHAVIORS.keys():
+        sys.exit("feature table and behavior checks disagree")
+    failed = False
+    for guest in guests:
+        directory = ROOT / "out/feature-behaviors" / guest
+        directory.mkdir(parents=True, exist_ok=True)
+        for name in names:
+            for app, marker, status in BEHAVIORS[name]:
+                serial = directory / (Path(app).stem + ".log")
+                log, error = launch(guest, serial, APP=app)
+                lines = log.splitlines()
+                reports = [line for line in lines if line.startswith(
+                    ("bun-microkernel: exit ", "bun-microkernel: signal "))]
+                expected = "bun-microkernel: " + status
+                if not error and (reports != [expected] or marker not in lines
+                                  or lines.index(marker) >= lines.index(expected)):
+                    error = f"expected {marker!r} followed by {expected!r}"
+                failed |= bool(error)
+                print(f"{guest} {name} ({app}): {error or 'pass'}"
+                      + (f" (see {serial})" if error else ""), flush=True)
+    return int(failed)
 
 
 def ran_hello(log):
@@ -99,6 +150,12 @@ def build(name, without=()):
 def main():
     global TABLE
     TABLE = features.load()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--behaviors", choices=[*LAUNCHERS, "both"])
+    args = parser.parse_args()
+    if args.behaviors:
+        sys.exit(check_behaviors(TABLE, LAUNCHERS if args.behaviors == "both" else [args.behaviors]))
+    sudo = subprocess.run(["sudo", "-n", "true"], capture_output=True).returncode == 0
     shutil.rmtree(WORK, ignore_errors=True)
     WORK.mkdir(parents=True)
     launcher = ROOT / features.defaults()["KERNEL_DEFAULT"]
@@ -126,7 +183,7 @@ def main():
         if "witness" not in feature:
             continue
         check, meaning = CHECKS[name]
-        if check is network and not SUDO:
+        if check is network and not sudo:
             print(f"skip {name}: no passwordless sudo for a TAP device")
             results.append({"feature": name, "skipped": "no passwordless sudo"})
             continue
@@ -141,6 +198,8 @@ def main():
             record(name, f"command line with {word}", hello(control, f"{name}-plain"),
                    ran_hello(log), "the program's lines reach the console and the VM powers off")
 
+    behaviors_passed = check_behaviors(TABLE, ["linux"]) == 0
+    failed |= not behaviors_passed
     covered = {r["feature"] for r in results}
     uncovered = [n for n in TABLE if n not in covered]
     print(f"features with no rule to break (option lists only): {', '.join(uncovered)}")
@@ -152,6 +211,7 @@ def main():
         "compiler": subprocess.run(["gcc", "--version"], capture_output=True,
                                    text=True).stdout.splitlines()[0],
         "results": results,
+        "linux_launcher_behaviors_passed": behaviors_passed,
         "features_without_a_rule": uncovered,
     }, indent=2) + "\n")
     print(f"wrote {REPORT.relative_to(ROOT)}")

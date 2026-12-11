@@ -36,7 +36,7 @@ This is ten programs run once each, last on December 10 against the Linux guest 
 
 ## Against the feature table
 
-[kernel/features.toml](../../kernel/features.toml) says what the Linux guest can do. Its checks cover `scripts/boot.sh` only; nothing checks this launcher. On December 10 each feature was tried on Nanos with one-off probe programs added to a copy of the image. The probes are not in the repo.
+[kernel/features.toml](../../kernel/features.toml) says what the Linux guest can do. Its kernel mutation checks cover the Linux launcher. The shared behavior checks below exercise both launchers. On December 10 each feature was tried on Nanos with one-off probe programs added to a copy of the image. The original one-off probes were not retained.
 
 | Feature | On Nanos | How it was checked |
 | --- | --- | --- |
@@ -64,6 +64,23 @@ For `program-abi`, the same probe ran on both guests:
 `os.networkInterfaces()` on Nanos also returned IPv4 interface names with a stray trailing character.
 
 The probes found a kernel hang in patch 0006, now fixed: opening a file by a relative path resolved the directory while the file system lock was held. It hung every boot of a script larger than 4 KiB and none of a smaller one; every corpus script is smaller.
+
+### Repeatable launcher checks
+
+After building both images with `sh scripts/build.sh` and `sh unikernel/nanos/build-image.sh`,
+run `python3 scripts/test-features.py --behaviors both`. Select `linux` or `nanos` to run one guest.
+The table's `behaviors` entries name the checks each feature participates in. Each boot must
+produce the specified program marker and exit or signal report, and the hypervisor must exit
+successfully within 15 seconds. Serial logs are kept under `out/feature-behaviors/`.
+
+| Launcher check | Linux | Nanos |
+| --- | --- | --- |
+| Select a script over 4 KiB by relative path on the PVH command line | Pass | Pass |
+| Report exit 3 and power off | Pass | Pass |
+| Report SIGKILL and power off | Pass | Pass |
+| Refuse a competing exclusive file lock with EWOULDBLOCK, then grant it after release | Pass | Fails at contention: both opens acquired the lock |
+
+The Nanos lock failure makes the command exit 1. Each row was booted once per guest for this comparison.
 
 ## What had to change in Nanos
 

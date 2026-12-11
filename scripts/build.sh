@@ -20,6 +20,7 @@ rm -rf "$ROOT"
 mkdir -p "$ROOT/bin" "$ROOT/app" "$ROOT/lib64" "$ROOT/usr/lib" "$ROOT/etc" "$ROOT/proc" "$ROOT/sys" "$ROOT/tmp" "$ROOT/root" "$ROOT/dev" "$ROOT/app/workloads"
 
 musl-gcc -static -Os -s -Wall -Wextra -o "$ROOT/init" guest/init.c
+sh scripts/build-guest-checks.sh "$ROOT/app/checks"
 cp guest/main.js "$ROOT/app/main.js"
 cp guest/workloads/*.js "$ROOT/app/workloads/"
 cp "$BUN" "$ROOT/bin/bun"
