@@ -23,7 +23,7 @@ The extra memory was not investigated. The likely cause is that Nanos copies eac
 
 | Program | Result |
 | --- | --- |
-| `main`, `entropy`, `env`, `exit3`, `fileio`, `kill`, `linger`, `timer` | Same lines on both, including the `init` and `exit` or `signal` lines |
+| `main`, `entropy`, `env`, `exit3`, `fileio`, `kill`, `linger`, `memtouch`, `timer` | Same lines on both, including the `init` and `exit` or `signal` lines |
 | `fstree` | Different, by construction: see below |
 
 `fstree` lists every file with its mode, owner, size and SHA-256. On Nanos:
@@ -32,7 +32,38 @@ The extra memory was not investigated. The likely cause is that Nanos copies eac
 - **Missing, on purpose:** `/init`, `/bin/mjolnir-boot-agent` and `/etc/resolv.conf`. Nanos has no PID 1 and no second process.
 - **Different:** permission bits. Nanos reports `700` or `500` for everything; the Linux image has `755` and `644`.
 
-This is nine programs run once each. It is not the repo's Lean console check and not a proof.
+This is ten programs run once each, last on December 10 against the Linux guest on the minimal kernel. It is not the repo's Lean console check and not a proof.
+
+## Against the feature table
+
+[kernel/features.toml](../../kernel/features.toml) says what the Linux guest can do. Its checks cover `scripts/boot.sh` only; nothing checks this launcher. On December 10 each feature was tried on Nanos with one-off probe programs added to a copy of the image. The probes are not in the repo.
+
+| Feature | On Nanos | How it was checked |
+| --- | --- | --- |
+| `serial-console`, `pvh-boot`, `pmem-root` | Works. The root is Nanos's own file system, not ext4 with DAX | Every corpus boot |
+| `platform` | Power-off works. `panic=1` and `reboot=k` have no equivalent here | Every corpus boot |
+| `cpus` | Works with two vCPUs: Bun reports two, and two busy workers took 164 ms against 137 ms for one (741 against 507 ms on one vCPU) | One boot each |
+| `vsock` | The socket works: a program connected to host port 5100 and read the host's bytes. `MJ_ENV=vsock` and the boot agent are still missing | One boot |
+| `network` | Works with a static address: a `fetch` to the host over a TAP device returned 200. The address comes from `ipaddr=`, `netmask=` and `gateway=` words, not `ip=`. No DNS server can be given; Bun reported `127.0.0.1` | One boot |
+| `initramfs-root` | No equivalent | |
+| `hardening` | Stack protector, SMEP and kernel address randomisation. No page-table isolation or speculation mitigations were found | Source reading only |
+| `speed`, `diagnostics` | Not compared | |
+
+For `program-abi`, the same probe ran on both guests:
+
+| | Linux guest | Nanos |
+| --- | --- | --- |
+| `io_uring_setup`, `inotify_init1`, `signalfd4`, `timerfd_create`, `eventfd2`, `epoll_create1`, `fadvise64` | ok | ok |
+| `membarrier`, `rseq`, `memfd_create`, `name_to_handle_at` | present | `ENOSYS` |
+| `pkey_alloc` | `EINVAL` | `ENOSYS` |
+| `flock`, second exclusive lock on one file | refused | **granted** |
+| `madvise(0, 0, MADV_DONTNEED)` | ok | `ENOMEM` |
+| `/proc/cpuinfo`, `/proc/sys/kernel/random/uuid` | present | missing |
+| `/proc/self/maps`, `/proc/meminfo`, `/sys/devices/system/cpu/online`, `/dev/urandom`, `/dev/null` | present | present |
+
+`os.networkInterfaces()` on Nanos also returned IPv4 interface names with a stray trailing character.
+
+The probes found a kernel hang in patch 0006, now fixed: opening a file by a relative path resolved the directory while the file system lock was held. It hung every boot of a script larger than 4 KiB and none of a smaller one; every corpus script is smaller.
 
 ## What had to change in Nanos
 
@@ -65,10 +96,10 @@ python3 scripts/bench-boot.py --variant linux AGENT_VSOCK= --variant nanos LAUNC
 
 - **No boot agent.** Readiness ping, entropy reseed after a snapshot restore, wall-clock set and the generation ID have no equivalent. Do not snapshot or clone this guest.
 - **No environment over vsock.** The environment is fixed in the image, plus whatever the launcher puts on the kernel command line.
-- **No network test.** Nanos has a network stack and a virtio-net driver; neither was exercised. `env` resolved `localhost` only.
+- **Network barely tested.** One outbound HTTP request to the host. No DNS, TLS, inbound connection or IPv6 traffic.
 - **Writes are not durable.** The pmem driver acknowledges flush requests without sending them. That is correct only while the image is attached with `discard_writes=on`.
 - **`/proc/self/fd` paths are not canonical.** They are the path the program opened, with any symbolic links and `..` left in.
-- **One vCPU only was tried.**
+- **Two vCPUs were tried once**; the corpus and the timings used one.
 - **The image is not reproducible.** Two builds of the same inputs give different digests.
 - **Workloads beyond the corpus are untested**: HTTP serving, outbound TLS, child processes (impossible here), file watching, worker threads.
 - **Every Bun or Nanos upgrade needs the corpus re-run.**

@@ -73,15 +73,18 @@ index 795a27c..cc10f7f 100755
      tuple n;
      tuple parent;
      int ret;
-@@ -945,6 +992,7 @@ sysreturn open_internal(filesystem fs, inode cwd, sstring name, int flags,
-     ret = file_open(fs, n, parent, flags, fsf);
-     if (ret < 0)
-         goto out;
-+    file_record_path(ret, cwd_fs, cwd, name);
- 
-     if (do_missing_files) {
-         for (int i = 0; i < vector_length(missing_files); i++) {
-@@ -1863,6 +1911,39 @@ static sysreturn readlink_internal(filesystem fs, inode cwd, sstring pathname, c
+@@ -957,7 +1004,10 @@ sysreturn open_internal(filesystem fs, inode cwd, sstring name, int flags,
+         deallocate_buffer(b);
+     }
+   out:
+     filesystem_put_node(fs, n);
++    /* after the node is released: resolving the directory takes the filesystem lock */
++    if (ret >= 0)
++        file_record_path(ret, cwd_fs, cwd, name);
+     if ((ret < 0) && fsf)
+         fsfile_release(fsf);
+     return ret;
+@@ -1863,6 +1913,39 @@ static sysreturn readlink_internal(filesystem fs, inode cwd, sstring pathname, c
      if (!fault_in_user_memory(buf, bufsiz, true)) {
          return set_syscall_error(current, EFAULT);
      }
@@ -124,7 +127,7 @@ index 795a27c..cc10f7f 100755
 diff --git a/src/unix/unix_internal.h b/src/unix/unix_internal.h
 --- a/src/unix/unix_internal.h
 +++ b/src/unix/unix_internal.h
-@@ -447,6 +452,7 @@ struct file {
+@@ -447,6 +454,7 @@ struct file {
      };
      inode n;                /* filesystem inode number */
      u64 offset;
