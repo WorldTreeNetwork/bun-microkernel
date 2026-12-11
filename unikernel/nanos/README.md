@@ -32,7 +32,7 @@ The extra memory was not investigated. The likely cause is that Nanos copies eac
 - **Missing, on purpose:** `/init`, `/bin/mjolnir-boot-agent` and `/etc/resolv.conf`. Nanos has no PID 1 and no second process.
 - **Different:** permission bits. Nanos reports `700` or `500` for everything; the Linux image has `755` and `644`.
 
-This is ten programs run once each, last on December 10 against the Linux guest on the minimal kernel. It is not the repo's Lean console check and not a proof.
+This is ten programs run once each, last on December 11 against the Linux guest on the minimal kernel. It is not the repo's Lean console check and not a proof.
 
 ## Against the feature table
 
@@ -56,7 +56,7 @@ For `program-abi`, the same probe ran on both guests:
 | `io_uring_setup`, `inotify_init1`, `signalfd4`, `timerfd_create`, `eventfd2`, `epoll_create1`, `fadvise64` | ok | ok |
 | `membarrier`, `rseq`, `memfd_create`, `name_to_handle_at` | present | `ENOSYS` |
 | `pkey_alloc` | `EINVAL` | `ENOSYS` |
-| `flock`, second exclusive lock on one file | refused | **granted** |
+| `flock`, second exclusive lock on one file | refused | granted on December 10; refused with patch 0008 |
 | `madvise(0, 0, MADV_DONTNEED)` | ok | `ENOMEM` |
 | `/proc/cpuinfo`, `/proc/sys/kernel/random/uuid` | present | missing |
 | `/proc/self/maps`, `/proc/meminfo`, `/sys/devices/system/cpu/online`, `/dev/urandom`, `/dev/null` | present | present |
@@ -67,7 +67,7 @@ The probes found a kernel hang in patch 0006, now fixed: opening a file by a rel
 
 ### Repeatable launcher checks
 
-After building both images with `sh scripts/build.sh` and `sh unikernel/nanos/build-image.sh`,
+After rebuilding the patched kernel with `sh unikernel/nanos/build-kernel.sh` and both images with `sh scripts/build.sh` and `sh unikernel/nanos/build-image.sh`,
 run `python3 scripts/test-features.py --behaviors both`. Select `linux` or `nanos` to run one guest.
 The table's `behaviors` entries name the checks each feature participates in. Each boot must
 produce the specified program marker and exit or signal report, and the hypervisor must exit
@@ -78,13 +78,15 @@ successfully within 15 seconds. Serial logs are kept under `out/feature-behavior
 | Select a script over 4 KiB by relative path on the PVH command line | Pass | Pass |
 | Report exit 3 and power off | Pass | Pass |
 | Report SIGKILL and power off | Pass | Pass |
-| Refuse a competing exclusive file lock with EWOULDBLOCK, then grant it after release | Pass | Fails at contention: both opens acquired the lock |
+| Refuse a competing exclusive file lock with EWOULDBLOCK, then grant it after release | Pass | Pass |
 
-The Nanos lock failure makes the command exit 1. Each row was booted once per guest for this comparison.
+Both guests passed all four boots on December 11. The lock check also exercises shared locks,
+conversion, ownership across `dup`, and a worker acquiring a blocking lock after the last owner
+descriptor closes. It passed another 20 Nanos boots with two vCPUs.
 
 ## What had to change in Nanos
 
-Seven patches against Nanos commit `70f021e`, in [patches](patches). None has been sent upstream.
+Eight patches against Nanos commit `70f021e`, in [patches](patches). None has been sent upstream.
 
 | Patch | Why |
 | --- | --- |
@@ -95,6 +97,7 @@ Seven patches against Nanos commit `70f021e`, in [patches](patches). None has be
 | 0005 Kernel command line under PVH | Nanos ignored the command line on this boot path. The launcher uses it to pick the program. |
 | 0006 `/proc/self/fd/<n>` | Bun resolves an opened script's path through it. Without it Bun fell back to its `bun run` path and changed its own environment. |
 | 0007 Exit report lines | Prints `bun-microkernel: init` and `exit N` or `signal N`, which PID 1 prints on Linux. |
+| 0008 Advisory file locks | The original `flock` handler always returned success. Regular files and directories now support shared and exclusive locks owned by the open file description. |
 
 Bun itself is unmodified.
 

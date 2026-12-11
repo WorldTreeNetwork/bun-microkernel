@@ -1,0 +1,183 @@
+diff --git a/src/aarch64/unix_machine.c b/src/aarch64/unix_machine.c
+index 08f387c..7068500 100644
+--- a/src/aarch64/unix_machine.c
++++ b/src/aarch64/unix_machine.c
+@@ -167,7 +167,6 @@ void fpreg_copy_out(void *b, thread t)
+ void register_other_syscalls(struct syscall *map)
+ {
+     register_syscall(map, wait4, syscall_ignore);
+-    register_syscall(map, flock, syscall_ignore);
+     register_syscall(map, fchmod, syscall_ignore);
+     register_syscall(map, fchown, syscall_ignore);
+     register_syscall(map, getgid, getgid);
+diff --git a/src/riscv64/unix_machine.c b/src/riscv64/unix_machine.c
+index d062521..ae20498 100644
+--- a/src/riscv64/unix_machine.c
++++ b/src/riscv64/unix_machine.c
+@@ -112,7 +112,6 @@ void fpreg_copy_out(void *b, thread t)
+ void register_other_syscalls(struct syscall *map)
+ {
+     register_syscall(map, wait4, syscall_ignore);
+-    register_syscall(map, flock, syscall_ignore);
+     register_syscall(map, fchmod, syscall_ignore);
+     register_syscall(map, fchown, syscall_ignore);
+     register_syscall(map, getgid, getgid);
+diff --git a/src/x86_64/unix_machine.c b/src/x86_64/unix_machine.c
+index e2dc0f9..b68bef5 100644
+--- a/src/x86_64/unix_machine.c
++++ b/src/x86_64/unix_machine.c
+@@ -258,7 +258,6 @@ void fpreg_copy_out(void *b, thread t)
+ void register_other_syscalls(struct syscall *map)
+ {
+     register_syscall(map, wait4, syscall_ignore);
+-    register_syscall(map, flock, syscall_ignore);
+     register_syscall(map, chmod, syscall_ignore);
+     register_syscall(map, fchmod, syscall_ignore);
+     register_syscall(map, fchown, syscall_ignore);
+--- a/src/unix/syscall.c
++++ b/src/unix/syscall.c
+@@ -720,10 +720,114 @@
+     return io_complete(completion, rv);
+ }
+ 
++/* BSD locks belong to the open file description. Only held locks and blocked
++ * requests need tracking. A waiter retains its descriptor across the sleep. */
++#define LOCK_SH 1
++#define LOCK_EX 2
++#define LOCK_NB 4
++#define LOCK_UN 8
++
++static struct spinlock flock_guard;
++static struct list flock_owners, flock_waiters;
++
++struct flock_waiter {
++    struct list l;
++    thread t;
++    file f;
++};
++
++static boolean flock_same_inode(file a, file b)
++{
++    return a->fs == b->fs && (a->fsf ? a->fsf == b->fsf : a->n == b->n);
++}
++
++/* Under flock_guard. Each thread rechecks ownership before it can return. */
++static void flock_drop(file f)
++{
++    if (!f->flock_mode)
++        return;
++    list_delete(&f->flock_link);
++    f->flock_mode = 0;
++    list_foreach(&flock_waiters, l) {
++        struct flock_waiter *w = struct_from_list(l, struct flock_waiter *, l);
++        if (flock_same_inode(w->f, f))
++            blockq_wake_one(w->t->thread_bq);
++    }
++}
++
++closure_function(2, 1, sysreturn, flock_action,
++                 struct flock_waiter, waiter, int, op,
++                 u64 flags)
++{
++    struct flock_waiter *w = &bound(waiter);
++    file f = w->f;
++    thread t = w->t;
++    int mode = bound(op) & ~LOCK_NB;
++    sysreturn rv = 0;
++
++    spin_lock(&flock_guard);
++    if (flags & BLOCKQ_ACTION_BLOCKED)
++        list_delete(&w->l);
++    if (flags & BLOCKQ_ACTION_NULLIFY) {
++        rv = -ERESTARTSYS;
++        goto done;
++    }
++    if (mode == f->flock_mode)
++        goto done;
++    /* A conversion releases the old lock even if the new request fails. */
++    flock_drop(f);
++    if (mode == LOCK_UN)
++        goto done;
++    list_foreach(&flock_owners, l) {
++        file owner = struct_from_list(l, file, flock_link);
++        if (flock_same_inode(owner, f) && (mode == LOCK_EX || owner->flock_mode == LOCK_EX)) {
++            if (bound(op) & LOCK_NB) {
++                rv = -EAGAIN;
++                goto done;
++            }
++            list_push_back(&flock_waiters, &w->l);
++            rv = blockq_block_required(&t->syscall->uc, flags);
++            spin_unlock(&flock_guard);
++            return rv;
++        }
++    }
++    f->flock_mode = mode;
++    list_push_back(&flock_owners, &f->flock_link);
++  done:
++    spin_unlock(&flock_guard);
++    fdesc_put(&f->f);
++    closure_finish();
++    return syscall_return(t, rv);
++}
++
++static sysreturn file_flock(int fd, int op)
++{
++    thread t = current;
++    fdesc d = resolve_fd(t->p, fd);
++    int mode = op & ~LOCK_NB;
++    if (mode != LOCK_SH && mode != LOCK_EX && mode != LOCK_UN) {
++        fdesc_put(d);
++        return -EINVAL;
++    }
++    if (d->flags & O_PATH) {
++        fdesc_put(d);
++        return -EBADF;
++    }
++    if (d->type != FDESC_TYPE_REGULAR && d->type != FDESC_TYPE_DIRECTORY) {
++        fdesc_put(d);
++        return -EOPNOTSUPP;
++    }
++    struct flock_waiter w = {.f = (file)d, .t = t};
++    return blockq_check(t->thread_bq, contextual_closure(flock_action, w, op), false);
++}
++
+ closure_func_basic(fdesc_close, sysreturn, file_close,
+                    context ctx, io_completion completion)
+ {
+     file f = struct_from_field(closure_self(), file, close);
++    spin_lock(&flock_guard);
++    flock_drop(f);
++    spin_unlock(&flock_guard);
+     tuple md = filesystem_get_meta(f->fs, f->n);
+     if (md) {
+         fs_notify_event(md, 0, ((f->f.flags & O_ACCMODE) == O_RDONLY) ?
+@@ -794,6 +898,7 @@
+     f->f.flags = flags;
+     f->fs = fs;
+     f->fsf = fsf;
++    f->flock_mode = 0;
+     f->path = 0;
+     u64 length;
+     if (fsf) {
+@@ -2489,6 +2594,10 @@
+     register_syscall(map, truncate, truncate);
+     register_syscall(map, ftruncate, ftruncate);
+     register_syscall(map, fdatasync, fdatasync);
++    spin_lock_init(&flock_guard);
++    list_init(&flock_owners);
++    list_init(&flock_waiters);
++    register_syscall(map, flock, file_flock);
+     register_syscall(map, fsync, fsync);
+     register_syscall(map, sync, sync);
+     register_syscall(map, syncfs, syncfs);
+--- a/src/unix/unix_internal.h
++++ b/src/unix/unix_internal.h
+@@ -447,6 +447,8 @@
+     };
+     inode n;                /* filesystem inode number */
+     u64 offset;
++    int flock_mode;
++    struct list flock_link;
+     buffer path;            /* absolute path the file was opened with (for /proc/self/fd) */
+     closure_struct(file_io, read);
+     closure_struct(file_io, write);
