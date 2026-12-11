@@ -5,6 +5,7 @@ Candidate: the rebuilt image with /bin/mjolnir-boot-agent and a vsock device, so
 starts the agent beside Bun. The gate limits how much later Bun's hello and exit may
 come; it does not ask for a gain.
 """
+import hashlib
 import os
 from pathlib import Path
 import re
@@ -124,22 +125,33 @@ def attribution():
 
 FSTREE = re.compile(rb"^fstree: (?:\S+ ){3}(/\S*)(.*?)\r?$", re.M)
 CHANGED_FILES = {b"/init": OUT / "rootfs/init", b"/bin/mjolnir-boot-agent": AGENT,
-                 b"/app/workloads/linger.js": REPO / "guest/workloads/linger.js"}
-ADDED = 2  # the agent and linger.js
+                 b"/app/workloads/linger.js": REPO / "guest/workloads/linger.js",
+                 # Added after this target's recorded run, by later reviewed changes.
+                 b"/app/workloads/env.js": REPO / "guest/workloads/env.js",
+                 b"/app/workloads/memtouch.js": REPO / "guest/workloads/memtouch.js",
+                 b"/etc/hosts": OUT / "rootfs/etc/hosts"}
+# What pid 1 copies to /etc/resolv.conf when the kernel has no ip= option.
+GENERATED = {b"/etc/resolv.conf": b"#MANUAL\n"}
+ADDED = 6  # the agent, linger.js, env.js, memtouch.js, /etc/hosts and /etc/resolv.conf
 
 
 def fstree_difference(reference, candidate):
-    """Problems with the candidate's file listing, allowing only the two intended changes:
-    the new pid 1, the added agent and the added linger.js workload, each matching the bytes the build produced."""
+    """Problems with the candidate's file listing, allowing only the intended changes: the
+    new pid 1, the added agent and the added workloads, each matching the bytes the build
+    produced."""
     def entries(path):
         return {m[1]: m[0].rstrip(b"\r") for m in FSTREE.finditer(path.read_bytes())}
     ref, cand = entries(reference), entries(candidate)
     problems = [f"{p.decode()} differs" for p in ref.keys() | cand.keys()
-                if ref.get(p) != cand.get(p) and p not in CHANGED_FILES]
+                if ref.get(p) != cand.get(p) and p not in CHANGED_FILES and p not in GENERATED]
     for path, source in CHANGED_FILES.items():
         line = cand.get(path, b"")
         if not line.endswith(f" {source.stat().st_size} {digest(source)}".encode()):
             problems.append(f"{path.decode()} does not match {source.name}: {line!r}")
+    for path, content in GENERATED.items():
+        line = cand.get(path, b"")
+        if not line.endswith(f" {len(content)} {hashlib.sha256(content).hexdigest()}".encode()):
+            problems.append(f"{path.decode()} is not the expected generated file: {line!r}")
     if not cand or len(cand) != len(ref) + ADDED:
         problems.append(f"expected {ADDED} added entries, got {len(ref)} -> {len(cand)}")
     return problems
@@ -154,8 +166,8 @@ def differential():
             problems = fstree_difference(reference, candidate) + fstree_difference(reference, bare)
             if problems:
                 sys.exit(f"fstree: {problems}")
-            print("fstree: listings equal except the new /init, the added agent and linger.js, "
-                  "each matching the build")
+            print("fstree: listings equal except the new /init, the added agent, the added "
+                  "workloads, /etc/hosts and the generated /etc/resolv.conf, each as expected")
             continue
         result = check(reference, candidate, bare)
         if result.returncode:

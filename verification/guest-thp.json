@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "target": "mjolnir-guest-thp-off-vs-on",
+  "claim": "Asking the host not to back guest RAM with transparent huge pages (thp=off) gives every corpus workload, including one that touches 192 MiB of fresh memory, the same console lines as the hypervisor's default (thp=on) on the same image, adds no kernel warning or error, and leaves the image file unchanged. Promotion requires the gate below, with the improvement also above the measured noise floor, and the memory-touching workload finishing no more than the stated limit later.",
+  "gate": {
+    "rounds": 18,
+    "min_wins": 14,
+    "min_gain_percent": 10,
+    "max_exit_regression_percent": 5,
+    "max_rss_regression_percent": 5,
+    "max_memtouch_exit_regression_percent": 5
+  },
+  "commands": {
+    "prepare": ["python3", "guest_thp.py", "prepare"],
+    "attribution": ["python3", "guest_thp.py", "attribution"],
+    "differential": ["python3", "guest_thp.py", "differential"],
+    "mutation": ["python3", "guest_thp.py", "mutation"],
+    "proof": ["lean", "+leanprover/lean4:v4.35.0", "-DwarningAsError=true", "Console.lean"],
+    "benchmark": ["python3", "guest_thp.py", "benchmark"],
+    "promote": ["python3", "guest_thp.py", "promote"]
+  }
+}

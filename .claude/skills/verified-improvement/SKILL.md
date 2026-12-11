@@ -36,6 +36,26 @@ candidate" for anyone reading the evidence later.
 
 Quick exploratory runs are fine and useful here. Say in the write-up that they happened.
 
+### Know when to stop
+
+Each accepted pass removes the largest phase, so the next candidate is smaller while the
+host's noise stays the same. Before building a target, compare the best remaining
+candidate's expected gain with the noise floor of recent runs on this host:
+
+- If the expected gain is below the noise floor, the gate will reject it even when the
+  gain is real. Do not spend a pass finding that out. Tell the user the loop has reached
+  diminishing returns and give the ranked list of what is left, with sizes.
+- A rejection where most pairs won but the median stayed under the noise floor is the
+  same signal after the fact. Two in a row means stop and ask, not try a third.
+- Do not bundle several unproven small changes to clear the floor. A bundle hides which
+  parts did nothing and which removed a feature for no gain.
+
+The ways forward belong to the user, because each changes what the evidence means: a
+quieter host, a lower-noise instrument for that class of change (for example the system's
+own internal timestamps) written into the gate, a different metric, or stopping. Also
+say what is outside the project's reach (a fixed cost inside a dependency, a rebuild of
+something pinned), so "nothing left here" is not mistaken for "nothing left".
+
 ## 2. Fix the claim before measuring
 
 Write down three things before the recorded run:
@@ -143,7 +163,9 @@ After every pass, accepted or rejected:
 5. If the project keeps headline numbers (a README stats section), update them from the
    recorded run.
 
-Then name the next largest phase from the candidate's own profile. That is the next loop.
+Then name the next largest phase from the candidate's own profile, with its expected gain
+next to the noise floor just measured. That is the next loop, unless the comparison says
+to stop (see "Know when to stop").
 
 ## Using the bundled tools
 

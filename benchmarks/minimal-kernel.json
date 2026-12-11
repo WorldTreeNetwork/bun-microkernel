@@ -1,0 +1,95 @@
+{
+  "target": "minimal-kernel-vs-mjolnir-kernel",
+  "claim": "The kernel built by scripts/build-kernel.sh from kernel/bun-guest.config gives every corpus workload the same console lines as Mjolnir's kernel on the same image and command line, including randomness, SHA-256 and whole-filesystem digests; Mjolnir's boot agent answers the same requests over vsock; the vsock environment handoff and ip= network configuration pass the same checks; it prints no kernel record the reference never did; and the image file is unchanged. Promotion requires the gate below, with the improvement also above the measured noise floor.",
+  "manifest_sha256": "fa6b0a86c13ce3624a85260c7ca25e82c7baa2f496bf4d6a31e1c1c13e97e5b8",
+  "revision": "001a36e-dirty",
+  "gate": {
+    "rounds": 18,
+    "min_wins": 14,
+    "min_gain_percent": 10,
+    "max_exit_regression_percent": 5,
+    "max_rss_regression_percent": 5,
+    "max_memtouch_exit_regression_percent": 5
+  },
+  "checks": [
+    {
+      "stage": "prepare",
+      "argv": [
+        "python3",
+        "minimal_kernel.py",
+        "prepare"
+      ],
+      "exit": 0,
+      "seconds": 0.605,
+      "output": "initramfs.cpio: sha256 ae84b30c238aa5fcdf2372cdc602f5c6c33f77ae7a1f1597f6528049e771dbe8 (pinned build)\nrootfs.ext4: sha256 a616be1c68cc52afe0bd47e948d2a3b1bb1c201e40e1134f16acebab81be3ab9\nreference kernel /var/lib/mjolnir/vmlinux-ch: sha256 744fe3745f5baaeba662d6fdf9425d1ff86bb9832414d58d0c69d4688d3feaf4 (pinned)\ncandidate kernel vmlinux-min: sha256 ec30a3398b71abe17a49d3605121dbd37a03a958f667c1312d668917962b25f9\nbun-guest.config: sha256 62adff07780658a655134a5536a0c907ee9bc6ad3f1c4355b1ace8c4162bbd34, 115 options\nkernel source: cloud-hypervisor/linux 46b5aab6f24a7e31a861d66dfe9b559b310a6c2d\ngcc (GCC) 16.2.1 20260810\nhost 7.2.6-arch2-1 x86_64, guest kernel 744fe3745f5baaeba662d6fdf9425d1ff86bb9832414d58d0c69d4688d3feaf4, memory 512M, vcpus 1\ncloud-hypervisor v53.0\nMigration Protocol Versions: 0"
+    },
+    {
+      "stage": "attribution",
+      "argv": [
+        "python3",
+        "minimal_kernel.py",
+        "attribution"
+      ],
+      "exit": 0,
+      "seconds": 6.219,
+      "output": "mjolnir: file 34.5 MiB, loaded span 34.2 MiB, guest memory available at boot 465.7 MiB of 512; with the full kernel log on the serial port the kernel starts init at 366 ms by its own clock (median of 5 boots)\nminimal: file 15.8 MiB, loaded span 14.1 MiB, guest memory available at boot 486.5 MiB of 512; with the full kernel log on the serial port the kernel starts init at 259 ms by its own clock (median of 5 boots)\nmjolnir: median launch to Bun hello 114.5 ms over 5 boots\n  launch to kernel entry      24.3 ms   21.2%\n  kernel entry to pid 1       79.7 ms   69.6%\n  pid 1 to Bun hello          10.4 ms    9.1%\n  Bun hello to VMM exit       29.7 ms  (after the measured interval)\n  VMM peak RSS               100.9 MiB\nminimal: median launch to Bun hello 75.7 ms over 5 boots\n  launch to kernel entry      18.1 ms   23.9%\n  kernel entry to pid 1       47.2 ms   62.4%\n  pid 1 to Bun hello          10.3 ms   13.6%\n  Bun hello to VMM exit       25.2 ms  (after the measured interval)\n  VMM peak RSS                81.7 MiB"
+    },
+    {
+      "stage": "differential",
+      "argv": [
+        "python3",
+        "minimal_kernel.py",
+        "differential"
+      ],
+      "exit": 0,
+      "seconds": 52.047,
+      "output": "hello: equal: 4 program lines in 1 candidate logs\nfileio: equal: 7 program lines in 1 candidate logs\ntimer: equal: 4 program lines in 1 candidate logs\nexit3: equal: 4 program lines in 1 candidate logs\nkill: equal: 4 program lines in 1 candidate logs\nfstree: equal: 39 program lines in 1 candidate logs\nentropy: equal: 11 program lines in 1 candidate logs\nmemtouch: equal: 4 program lines in 1 candidate logs\nno new kernel records in 8 candidate logs (reference records: 2)\nboot agent answered ping, reseed_entropy and set_wall_time on both kernels; consoles: equal: 5 program lines in 1 candidate logs\n14 environment handoff checks passed identically on both kernels, including ip= network configuration with DNS on a virtio-net device\nroot image unchanged after every workload"
+    },
+    {
+      "stage": "mutation",
+      "argv": [
+        "python3",
+        "minimal_kernel.py",
+        "mutation"
+      ],
+      "exit": 0,
+      "seconds": 0.725,
+      "output": "checker rejected a log with one changed SHA-256 digit\nchecker rejected a real boot of the candidate kernel without the ACPI-described UART, which loses the program's console lines"
+    },
+    {
+      "stage": "proof",
+      "argv": [
+        "lean",
+        "+leanprover/lean4:v4.35.0",
+        "-DwarningAsError=true",
+        "Console.lean"
+      ],
+      "exit": 0,
+      "seconds": 0.279,
+      "output": ""
+    },
+    {
+      "stage": "benchmark",
+      "argv": [
+        "python3",
+        "minimal_kernel.py",
+        "benchmark"
+      ],
+      "exit": 0,
+      "seconds": 28.613,
+      "output": "1 cand minimal: ready 73.9 ms, exit 105.9 ms, VMM peak RSS 81.7 MiB\n1 ref-b mjolnir: ready 112.8 ms, exit 142.0 ms, VMM peak RSS 103.5 MiB\n1 ref-a mjolnir: ready 114.9 ms, exit 148.6 ms, VMM peak RSS 103.8 MiB\n2 ref-b mjolnir: ready 110.9 ms, exit 139.1 ms, VMM peak RSS 103.7 MiB\n2 cand minimal: ready 81.9 ms, exit 109.2 ms, VMM peak RSS 81.6 MiB\n2 ref-a mjolnir: ready 101.5 ms, exit 126.4 ms, VMM peak RSS 103.8 MiB\n3 ref-a mjolnir: ready 113.3 ms, exit 144.7 ms, VMM peak RSS 103.7 MiB\n3 ref-b mjolnir: ready 115.2 ms, exit 146.0 ms, VMM peak RSS 103.5 MiB\n3 cand minimal: ready 70.3 ms, exit 99.9 ms, VMM peak RSS 79.8 MiB\n4 cand minimal: ready 84.5 ms, exit 112.9 ms, VMM peak RSS 81.5 MiB\n4 ref-a mjolnir: ready 107.3 ms, exit 132.3 ms, VMM peak RSS 103.7 MiB\n4 ref-b mjolnir: ready 108.1 ms, exit 141.2 ms, VMM peak RSS 103.6 MiB\n5 ref-b mjolnir: ready 114.3 ms, exit 150.1 ms, VMM peak RSS 103.7 MiB\n5 ref-a mjolnir: ready 108.7 ms, exit 129.4 ms, VMM peak RSS 103.7 MiB\n5 cand minimal: ready 78.9 ms, exit 111.5 ms, VMM peak RSS 81.7 MiB\n6 ref-b mjolnir: ready 106.9 ms, exit 137.9 ms, VMM peak RSS 103.7 MiB\n6 cand minimal: ready 80.4 ms, exit 98.6 ms, VMM peak RSS 79.8 MiB\n6 ref-a mjolnir: ready 113.0 ms, exit 139.0 ms, VMM peak RSS 103.7 MiB\n7 cand minimal: ready 74.4 ms, exit 101.6 ms, VMM peak RSS 81.7 MiB\n7 ref-a mjolnir: ready 109.1 ms, exit 128.6 ms, VMM peak RSS 103.7 MiB\n7 ref-b mjolnir: ready 115.1 ms, exit 133.5 ms, VMM peak RSS 103.7 MiB\n8 ref-b mjolnir: ready 101.8 ms, exit 123.3 ms, VMM peak RSS 103.8 MiB\n8 cand minimal: ready 82.6 ms, exit 106.5 ms, VMM peak RSS 81.8 MiB\n8 ref-a mjolnir: ready 107.6 ms, exit 129.1 ms, VMM peak RSS 101.6 MiB\n9 cand minimal: ready 118.9 ms, exit 147.1 ms, VMM peak RSS 81.7 MiB\n9 ref-b mjolnir: ready 113.8 ms, exit 148.1 ms, VMM peak RSS 103.6 MiB\n9 ref-a mjolnir: ready 110.5 ms, exit 145.3 ms, VMM peak RSS 103.7 MiB\n10 cand minimal: ready 74.2 ms, exit 103.5 ms, VMM peak RSS 81.7 MiB\n10 ref-b mjolnir: ready 106.7 ms, exit 137.2 ms, VMM peak RSS 103.7 MiB\n10 ref-a mjolnir: ready 104.4 ms, exit 139.2 ms, VMM peak RSS 103.7 MiB\n11 ref-b mjolnir: ready 111.6 ms, exit 142.0 ms, VMM peak RSS 103.7 MiB\n11 ref-a mjolnir: ready 105.0 ms, exit 133.3 ms, VMM peak RSS 101.8 MiB\n11 cand minimal: ready 72.9 ms, exit 108.7 ms, VMM peak RSS 81.7 MiB\n12 ref-a mjolnir: ready 130.2 ms, exit 162.7 ms, VMM peak RSS 104.4 MiB\n12 ref-b mjolnir: ready 111.3 ms, exit 143.9 ms, VMM peak RSS 103.7 MiB\n12 cand minimal: ready 77.2 ms, exit 115.2 ms, VMM peak RSS 81.8 MiB\n13 ref-a mjolnir: ready 121.4 ms, exit 151.9 ms, VMM peak RSS 103.6 MiB\n13 cand minimal: ready 80.0 ms, exit 106.0 ms, VMM peak RSS 81.6 MiB\n13 ref-b mjolnir: ready 147.9 ms, exit 180.5 ms, VMM peak RSS 101.6 MiB\n14 ref-b mjolnir: ready 108.9 ms, exit 136.0 ms, VMM peak RSS 103.7 MiB\n14 ref-a mjolnir: ready 109.1 ms, exit 148.4 ms, VMM peak RSS 103.7 MiB\n14 cand minimal: ready 76.0 ms, exit 96.6 ms, VMM peak RSS 81.7 MiB\n15 cand minimal: ready 70.3 ms, exit 94.2 ms, VMM peak RSS 81.7 MiB\n15 ref-a mjolnir: ready 112.4 ms, exit 138.9 ms, VMM peak RSS 103.5 MiB\n15 ref-b mjolnir: ready 113.7 ms, exit 137.6 ms, VMM peak RSS 103.7 MiB\n16 ref-a mjolnir: ready 126.7 ms, exit 155.8 ms, VMM peak RSS 105.7 MiB\n16 cand minimal: ready 74.9 ms, exit 103.5 ms, VMM peak RSS 81.8 MiB\n16 ref-b mjolnir: ready 106.6 ms, exit 131.6 ms, VMM peak RSS 103.7 MiB\n17 ref-a mjolnir: ready 117.4 ms, exit 139.4 ms, VMM peak RSS 103.8 MiB\n17 cand minimal: ready 71.4 ms, exit 92.2 ms, VMM peak RSS 81.7 MiB\n17 ref-b mjolnir: ready 118.2 ms, exit 143.0 ms, VMM peak RSS 103.8 MiB\n18 ref-a mjolnir: ready 113.8 ms, exit 137.9 ms, VMM peak RSS 103.6 MiB\n18 ref-b mjolnir: ready 107.8 ms, exit 133.0 ms, VMM peak RSS 103.6 MiB\n18 cand minimal: ready 73.4 ms, exit 105.9 ms, VMM peak RSS 81.6 MiB\nref-a mjolnir: median ready 111.5 ms (range 101.5\u2013130.2)\nref-b mjolnir: median ready 111.4 ms (range 101.8\u2013147.9)\ncand minimal: median ready 75.4 ms (range 70.3\u2013118.9)\nReference against itself: median paired difference -0.96%, noise floor 10.38% (twice the median absolute difference)\nCandidate won 17/18 pairs (need 14); median paired improvement 31.16% (need 10.38%)\nGuard exit_ms: reference 139.1 ms, candidate 105.9 ms, change -23.9% (limit +5%)\nGuard rss_mib: reference 103.7 MiB, candidate 81.7 MiB, change -21.2% (limit +5%)\nGate accepted candidate\nevery measured boot checked against the reference: equal: 4 program lines in 54 candidate logs\nno new kernel records in 18 candidate logs (reference records: 2)\nmemtouch 1 cand minimal: exit 482.5 ms\nmemtouch 1 ref-a mjolnir: exit 527.3 ms\nmemtouch 1 ref-b mjolnir: exit 550.9 ms\nmemtouch 2 cand minimal: exit 397.6 ms\nmemtouch 2 ref-b mjolnir: exit 568.1 ms\nmemtouch 2 ref-a mjolnir: exit 506.7 ms\nmemtouch 3 cand minimal: exit 435.8 ms\nmemtouch 3 ref-a mjolnir: exit 499.7 ms\nmemtouch 3 ref-b mjolnir: exit 484.9 ms\nmemtouch 4 cand minimal: exit 438.2 ms\nmemtouch 4 ref-b mjolnir: exit 453.8 ms\nmemtouch 4 ref-a mjolnir: exit 520.7 ms\nmemtouch 5 ref-b mjolnir: exit 502.8 ms\nmemtouch 5 cand minimal: exit 412.5 ms\nmemtouch 5 ref-a mjolnir: exit 501.2 ms\nmemtouch 6 ref-a mjolnir: exit 486.2 ms\nmemtouch 6 ref-b mjolnir: exit 532.6 ms\nmemtouch 6 cand minimal: exit 384.2 ms\nmemtouch 7 ref-b mjolnir: exit 489.9 ms\nmemtouch 7 cand minimal: exit 390.4 ms\nmemtouch 7 ref-a mjolnir: exit 401.5 ms\nmemtouch 8 ref-b mjolnir: exit 381.0 ms\nmemtouch 8 ref-a mjolnir: exit 321.8 ms\nmemtouch 8 cand minimal: exit 257.2 ms\nmemtouch 9 ref-b mjolnir: exit 374.6 ms\nmemtouch 9 cand minimal: exit 238.7 ms\nmemtouch 9 ref-a mjolnir: exit 326.4 ms\nmemtouch 10 ref-a mjolnir: exit 324.3 ms\nmemtouch 10 ref-b mjolnir: exit 329.2 ms\nmemtouch 10 cand minimal: exit 236.3 ms\nmemtouch 11 cand minimal: exit 242.5 ms\nmemtouch 11 ref-b mjolnir: exit 337.3 ms\nmemtouch 11 ref-a mjolnir: exit 280.4 ms\nmemtouch 12 ref-a mjolnir: exit 308.4 ms\nmemtouch 12 cand minimal: exit 205.6 ms\nmemtouch 12 ref-b mjolnir: exit 296.5 ms\nmemtouch 13 ref-a mjolnir: exit 291.7 ms\nmemtouch 13 ref-b mjolnir: exit 285.0 ms\nmemtouch 13 cand minimal: exit 222.2 ms\nmemtouch 14 ref-a mjolnir: exit 277.8 ms\nmemtouch 14 cand minimal: exit 213.5 ms\nmemtouch 14 ref-b mjolnir: exit 291.0 ms\nmemtouch 15 ref-a mjolnir: exit 288.1 ms\nmemtouch 15 cand minimal: exit 231.9 ms\nmemtouch 15 ref-b mjolnir: exit 317.6 ms\nmemtouch 16 ref-b mjolnir: exit 295.8 ms\nmemtouch 16 ref-a mjolnir: exit 316.6 ms\nmemtouch 16 cand minimal: exit 216.8 ms\nmemtouch 17 ref-b mjolnir: exit 280.3 ms\nmemtouch 17 ref-a mjolnir: exit 303.3 ms\nmemtouch 17 cand minimal: exit 219.4 ms\nmemtouch 18 cand minimal: exit 225.9 ms\nmemtouch 18 ref-a mjolnir: exit 291.8 ms\nmemtouch 18 ref-b mjolnir: exit 317.3 ms\nGuard memtouch exit: reference 323.1 ms, candidate 240.6 ms, median paired change -21.3% (limit +5%); reference against itself +4.6%, noise floor 16.3%\nevery memtouch boot checked against the reference: equal: 4 program lines in 54 candidate logs"
+    },
+    {
+      "stage": "promote",
+      "argv": [
+        "python3",
+        "minimal_kernel.py",
+        "promote"
+      ],
+      "exit": 0,
+      "seconds": 0.056,
+      "output": "scripts/defaults.sh now sets KERNEL_DEFAULT=out/kernel/vmlinux-min"
+    }
+  ],
+  "passed": true
+}

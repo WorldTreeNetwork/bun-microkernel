@@ -1,0 +1,143 @@
+# The guest's features. Each one lists everything that has to agree for it to work:
+# kernel options, kernel command-line words, and the hypervisor device.
+# scripts/features.py generates kernel/bun-guest.config and scripts/features.sh from
+# this file and checks every boot's command line and devices against it.
+#
+# Fields:
+#   note           one line on what the feature is for
+#   required       every boot has this feature
+#   group          boots have exactly one feature of the group
+#   device         hypervisor device; an optional feature is in use when it is attached
+#   kernel         options turned on; NAME means NAME=y, NAME=value sets a value
+#   cmdline        words every boot using the feature must carry, exactly as written
+#   default_words  words the launcher adds by default but a boot may leave out
+#   host_words     word prefixes the host may add, only while the feature is in use
+#   forbid         words that break the feature
+#   max_vcpus      most virtual CPUs the kernel will start
+#   witness        options scripts/test-features.py removes to build a kernel that must
+#                  fail the feature's real boot check
+#
+# A kernel option that no feature lists is off: the fragment goes to `make allnoconfig`.
+
+[serial-console]
+# The UART's interrupt comes from its ACPI description. Found by the legacy probe
+# instead, it gets no transmit interrupts: the guest runs and powers off, but the
+# program's lines never reach the console.
+note = "Kernel and program output on the first serial port."
+required = true
+device = "serial"
+kernel = [
+  "TTY", "SERIAL_8250", "SERIAL_8250_CONSOLE", "PNP", "SERIAL_8250_PNP",
+  "SERIAL_8250_NR_UARTS=1", "SERIAL_8250_RUNTIME_UARTS=1",
+]
+cmdline = ["console=ttyS0"]
+# quiet keeps kernel warnings and panics but skips the boot log on the emulated UART.
+default_words = ["quiet"]
+forbid = ["pnpacpi=off", "acpi=off"]
+witness = ["SERIAL_8250_PNP"]
+
+[platform]
+note = "KVM guest under Cloud Hypervisor; a panic or a power-off ends the VM."
+required = true
+kernel = [
+  "64BIT", "EXPERT", "PROCESSOR_SELECT", "CPU_SUP_INTEL", "CPU_SUP_AMD",
+  "HYPERVISOR_GUEST", "PARAVIRT", "KVM_GUEST", "X86_X2APIC", "ACPI",
+  "PCI", "PCI_MSI", "PCI_MMCONFIG", "HIGH_RES_TIMERS", "NO_HZ_IDLE", "HZ_250",
+  "VIRTIO_MENU", "VIRTIO_PCI",
+]
+cmdline = ["reboot=k", "panic=1"]
+
+[pvh-boot]
+note = "Cloud Hypervisor loads the stripped ELF directly through the PVH entry point."
+required = true
+kernel = ["PVH"]
+witness = ["PVH"]
+
+[cpus]
+note = "More than one virtual CPU. A uniprocessor build also hung in most quiet boots."
+required = true
+kernel = ["SMP", "PARAVIRT_SPINLOCKS", "NR_CPUS=64"]
+max_vcpus = 64
+witness = ["SMP", "PARAVIRT_SPINLOCKS", "NR_CPUS=64"]
+
+[speed]
+note = "Speed over size where the workload would notice. THP policy matches Mjolnir's kernel."
+required = true
+kernel = [
+  "CC_OPTIMIZE_FOR_PERFORMANCE", "TRANSPARENT_HUGEPAGE", "TRANSPARENT_HUGEPAGE_MADVISE",
+  "CRYPTO", "CRYPTO_CRC32C_INTEL",
+]
+
+[hardening]
+# Address randomisation is left out: the decompressor does it, and a PVH boot of the
+# ELF never runs the decompressor.
+note = "Hardening and CPU vulnerability mitigations, as in Mjolnir's kernel."
+required = true
+kernel = [
+  "STACKPROTECTOR", "STACKPROTECTOR_STRONG", "SLAB_FREELIST_HARDENED", "FORTIFY_SOURCE",
+  "RANDOMIZE_KSTACK_OFFSET", "VMAP_STACK", "X86_KERNEL_IBT", "CPU_MITIGATIONS",
+  "MITIGATION_PAGE_TABLE_ISOLATION", "MITIGATION_RETPOLINE", "MITIGATION_RETHUNK",
+  "MITIGATION_UNRET_ENTRY", "MITIGATION_CALL_DEPTH_TRACKING", "MITIGATION_IBPB_ENTRY",
+  "MITIGATION_IBRS_ENTRY", "MITIGATION_SRSO", "MITIGATION_GDS", "MITIGATION_RFDS",
+  "MITIGATION_SPECTRE_BHI", "MITIGATION_MDS", "MITIGATION_TAA",
+  "MITIGATION_MMIO_STALE_DATA", "MITIGATION_L1TF", "MITIGATION_RETBLEED",
+  "MITIGATION_SPECTRE_V1", "MITIGATION_SPECTRE_V2", "MITIGATION_SRBDS", "MITIGATION_SSB",
+]
+
+[diagnostics]
+# The guess unwinder saves 1.7 MB of unwind tables; its stack traces can list stale
+# frames. LOG_BUF_SHIFT=14 is 16 KiB of kernel log; the default 128 KiB also sizes
+# 450 KiB of record tables.
+note = "Kernel log, warnings and panics with symbol names."
+required = true
+kernel = [
+  "PRINTK", "PRINTK_TIME", "LOG_BUF_SHIFT=14", "BUG", "DEBUG_BUGVERBOSE", "KALLSYMS",
+  "UNWINDER_GUESS",
+]
+
+[program-abi]
+note = "What a Linux program expects from the kernel."
+required = true
+kernel = [
+  "BINFMT_ELF", "MULTIUSER", "POSIX_TIMERS", "FUTEX", "EPOLL", "SIGNALFD", "TIMERFD",
+  "EVENTFD", "SHMEM", "IO_URING", "ADVISE_SYSCALLS", "MEMBARRIER", "RSEQ", "FHANDLE",
+  "INOTIFY_USER", "FILE_LOCKING", "X86_INTEL_MEMORY_PROTECTION_KEYS", "PROC_FS",
+  "PROC_SYSCTL", "SYSFS", "TMPFS", "DEVTMPFS", "DEVTMPFS_MOUNT", "NET", "UNIX",
+]
+
+[pmem-root]
+# Without NVDIMM_PFN the pmem driver never creates /dev/pmem0. BLK_DEV is the menu
+# the pmem drivers sit under.
+note = "ext4 root with DAX on a virtio-pmem device."
+group = "root"
+device = "pmem"
+kernel = [
+  "BLOCK", "BLK_DEV", "EXT4_FS", "SPARSEMEM_VMEMMAP", "MEMORY_HOTPLUG",
+  "MEMORY_HOTREMOVE", "ZONE_DEVICE", "DAX", "FS_DAX", "LIBNVDIMM", "BLK_DEV_PMEM",
+  "NVDIMM_PFN", "VIRTIO_PMEM",
+]
+cmdline = ["root=/dev/pmem0", "rw", "rootfstype=ext4", "rootflags=dax", "init=/init"]
+witness = ["NVDIMM_PFN"]
+
+[initramfs-root]
+note = "Root unpacked from an uncompressed cpio archive."
+group = "root"
+device = "initramfs"
+kernel = ["BLK_DEV_INITRD"]
+cmdline = ["rdinit=/init"]
+witness = ["BLK_DEV_INITRD"]
+
+[network]
+# /init writes /etc/resolv.conf from what ip= leaves in /proc/net/pnp.
+note = "TCP/IP on a virtio-net device, configured by the ip= word."
+device = "net"
+kernel = ["NET", "INET", "IPV6", "IP_PNP", "NETDEVICES", "NET_CORE", "VIRTIO_NET"]
+host_words = ["ip="]
+witness = ["IP_PNP"]
+
+[vsock]
+note = "Mjolnir's boot agent, and the program's environment, over a vsock device."
+device = "vsock"
+kernel = ["NET", "VSOCKETS", "VIRTIO_VSOCKETS"]
+host_words = ["MJ_ENV="]
+witness = ["VIRTIO_VSOCKETS"]

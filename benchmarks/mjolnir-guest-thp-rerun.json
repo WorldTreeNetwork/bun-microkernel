@@ -1,0 +1,84 @@
+{
+  "target": "mjolnir-guest-thp-off-vs-on",
+  "claim": "Asking the host not to back guest RAM with transparent huge pages (thp=off) gives every corpus workload, including one that touches 192 MiB of fresh memory, the same console lines as the hypervisor's default (thp=on) on the same image, adds no kernel warning or error, and leaves the image file unchanged. Promotion requires the gate below, with the improvement also above the measured noise floor, and the memory-touching workload finishing no more than the stated limit later.",
+  "manifest_sha256": "b25ba691e48a26de656f147fe539d70d5aba2cfa47366d2ddc3c98f3e6a183c2",
+  "revision": "001a36e-dirty",
+  "gate": {
+    "rounds": 18,
+    "min_wins": 14,
+    "min_gain_percent": 10,
+    "max_exit_regression_percent": 5,
+    "max_rss_regression_percent": 5,
+    "max_memtouch_exit_regression_percent": 5
+  },
+  "checks": [
+    {
+      "stage": "prepare",
+      "argv": [
+        "python3",
+        "guest_thp.py",
+        "prepare"
+      ],
+      "exit": 0,
+      "seconds": 0.539,
+      "output": "initramfs.cpio: sha256 ae84b30c238aa5fcdf2372cdc602f5c6c33f77ae7a1f1597f6528049e771dbe8 (pinned build)\nrootfs.ext4: sha256 a616be1c68cc52afe0bd47e948d2a3b1bb1c201e40e1134f16acebab81be3ab9\nhost 7.2.6-arch2-1 x86_64, guest kernel 744fe3745f5baaeba662d6fdf9425d1ff86bb9832414d58d0c69d4688d3feaf4, memory 512M, vcpus 1\ncloud-hypervisor v53.0\nMigration Protocol Versions: 0\nhost THP enabled: [always] madvise never; defrag: always defer defer+madvise [madvise] never\nhost memory: MemTotal 15750808 kB, MemFree 1719368 kB, MemAvailable 11227904 kB, AnonHugePages 673792 kB\nhost free memory already in 2 MiB or larger blocks: 54 MiB"
+    },
+    {
+      "stage": "attribution",
+      "argv": [
+        "python3",
+        "guest_thp.py",
+        "attribution"
+      ],
+      "exit": 0,
+      "seconds": 4.228,
+      "output": "thp=on: hypervisor loads the kernel in a median 8.9 ms of 18.9 ms before guest entry, over 5 boots (hypervisor logging on)\nthp=off: hypervisor loads the kernel in a median 8.2 ms of 18.4 ms before guest entry, over 5 boots (hypervisor logging on)\nthp-on: median launch to Bun hello 133.8 ms over 5 boots\n  launch to kernel entry      23.3 ms   17.4%\n  kernel entry to pid 1       97.0 ms   72.5%\n  pid 1 to Bun hello          11.5 ms    8.6%\n  Bun hello to VMM exit       31.9 ms  (after the measured interval)\n  VMM peak RSS                99.2 MiB\nthp-off: median launch to Bun hello 136.7 ms over 5 boots\n  launch to kernel entry      26.6 ms   19.5%\n  kernel entry to pid 1       96.4 ms   70.5%\n  pid 1 to Bun hello          10.3 ms    7.6%\n  Bun hello to VMM exit       33.6 ms  (after the measured interval)\n  VMM peak RSS                94.4 MiB"
+    },
+    {
+      "stage": "differential",
+      "argv": [
+        "python3",
+        "guest_thp.py",
+        "differential"
+      ],
+      "exit": 0,
+      "seconds": 7.291,
+      "output": "hello: equal: 4 program lines in 1 candidate logs\nfileio: equal: 7 program lines in 1 candidate logs\ntimer: equal: 4 program lines in 1 candidate logs\nexit3: equal: 4 program lines in 1 candidate logs\nkill: equal: 4 program lines in 1 candidate logs\nfstree: equal: 39 program lines in 1 candidate logs\nentropy: equal: 11 program lines in 1 candidate logs\nmemtouch: equal: 4 program lines in 1 candidate logs\nno new kernel records in 8 candidate logs (reference records: 2)\nroot image unchanged after every workload"
+    },
+    {
+      "stage": "mutation",
+      "argv": [
+        "python3",
+        "guest_thp.py",
+        "mutation"
+      ],
+      "exit": 0,
+      "seconds": 0.857,
+      "output": "checker rejected a memtouch log with one changed digit\nchecker rejected a real thp=off boot with too little guest memory for memtouch"
+    },
+    {
+      "stage": "proof",
+      "argv": [
+        "lean",
+        "+leanprover/lean4:v4.35.0",
+        "-DwarningAsError=true",
+        "Console.lean"
+      ],
+      "exit": 0,
+      "seconds": 0.275,
+      "output": ""
+    },
+    {
+      "stage": "benchmark",
+      "argv": [
+        "python3",
+        "guest_thp.py",
+        "benchmark"
+      ],
+      "exit": 1,
+      "seconds": 36.623,
+      "output": "host free memory in 2 MiB or larger blocks before the benchmark: 52 MiB\n1 cand thp-off: ready 137.5 ms, exit 176.1 ms, VMM peak RSS 94.3 MiB\n1 ref-b thp-on: ready 145.0 ms, exit 170.1 ms, VMM peak RSS 97.9 MiB\n1 ref-a thp-on: ready 161.5 ms, exit 191.8 ms, VMM peak RSS 99.4 MiB\n2 ref-b thp-on: ready 141.6 ms, exit 176.9 ms, VMM peak RSS 99.2 MiB\n2 cand thp-off: ready 148.6 ms, exit 194.7 ms, VMM peak RSS 93.8 MiB\n2 ref-a thp-on: ready 162.9 ms, exit 201.7 ms, VMM peak RSS 99.1 MiB\n3 ref-a thp-on: ready 135.3 ms, exit 169.7 ms, VMM peak RSS 98.8 MiB\n3 ref-b thp-on: ready 135.3 ms, exit 163.6 ms, VMM peak RSS 99.2 MiB\n3 cand thp-off: ready 134.5 ms, exit 167.6 ms, VMM peak RSS 96.2 MiB\n4 cand thp-off: ready 130.1 ms, exit 181.2 ms, VMM peak RSS 96.8 MiB\n4 ref-a thp-on: ready 135.6 ms, exit 181.3 ms, VMM peak RSS 99.0 MiB\n4 ref-b thp-on: ready 143.5 ms, exit 171.9 ms, VMM peak RSS 99.1 MiB\n5 ref-b thp-on: ready 132.7 ms, exit 167.8 ms, VMM peak RSS 98.9 MiB\n5 ref-a thp-on: ready 151.9 ms, exit 183.9 ms, VMM peak RSS 99.1 MiB\n5 cand thp-off: ready 129.1 ms, exit 157.5 ms, VMM peak RSS 94.2 MiB\n6 ref-b thp-on: ready 141.0 ms, exit 169.3 ms, VMM peak RSS 99.1 MiB\n6 cand thp-off: ready 134.4 ms, exit 172.9 ms, VMM peak RSS 96.2 MiB\n6 ref-a thp-on: ready 151.1 ms, exit 185.1 ms, VMM peak RSS 99.1 MiB\n7 cand thp-off: ready 129.2 ms, exit 159.7 ms, VMM peak RSS 94.6 MiB\n7 ref-a thp-on: ready 129.1 ms, exit 159.6 ms, VMM peak RSS 99.4 MiB\n7 ref-b thp-on: ready 219.9 ms, exit 264.8 ms, VMM peak RSS 98.5 MiB\n8 ref-b thp-on: ready 144.1 ms, exit 172.3 ms, VMM peak RSS 99.0 MiB\n8 cand thp-off: ready 132.8 ms, exit 164.4 ms, VMM peak RSS 94.7 MiB\n8 ref-a thp-on: ready 146.8 ms, exit 169.6 ms, VMM peak RSS 99.1 MiB\n9 cand thp-off: ready 137.5 ms, exit 170.1 ms, VMM peak RSS 94.2 MiB\n9 ref-b thp-on: ready 136.1 ms, exit 171.4 ms, VMM peak RSS 99.4 MiB\n9 ref-a thp-on: ready 142.8 ms, exit 173.7 ms, VMM peak RSS 99.6 MiB\n10 cand thp-off: ready 135.8 ms, exit 178.2 ms, VMM peak RSS 96.1 MiB\n10 ref-b thp-on: ready 133.7 ms, exit 174.7 ms, VMM peak RSS 97.0 MiB\n10 ref-a thp-on: ready 135.9 ms, exit 161.9 ms, VMM peak RSS 97.2 MiB\n11 ref-b thp-on: ready 135.8 ms, exit 159.5 ms, VMM peak RSS 99.0 MiB\n11 ref-a thp-on: ready 136.0 ms, exit 170.4 ms, VMM peak RSS 99.1 MiB\n11 cand thp-off: ready 131.8 ms, exit 165.9 ms, VMM peak RSS 94.2 MiB\n12 ref-a thp-on: ready 138.0 ms, exit 175.8 ms, VMM peak RSS 99.2 MiB\n12 ref-b thp-on: ready 151.9 ms, exit 179.5 ms, VMM peak RSS 99.6 MiB\n12 cand thp-off: ready 133.4 ms, exit 163.3 ms, VMM peak RSS 94.1 MiB\n13 ref-a thp-on: ready 141.8 ms, exit 178.4 ms, VMM peak RSS 101.4 MiB\n13 cand thp-off: ready 125.2 ms, exit 160.1 ms, VMM peak RSS 99.6 MiB\n13 ref-b thp-on: ready 120.4 ms, exit 155.9 ms, VMM peak RSS 100.8 MiB\n14 ref-b thp-on: ready 112.5 ms, exit 142.3 ms, VMM peak RSS 100.9 MiB\n14 ref-a thp-on: ready 111.5 ms, exit 153.6 ms, VMM peak RSS 100.8 MiB\n14 cand thp-off: ready 123.6 ms, exit 151.2 ms, VMM peak RSS 99.2 MiB\n15 cand thp-off: ready 322.0 ms, exit 365.6 ms, VMM peak RSS 95.8 MiB\n15 ref-a thp-on: ready 115.0 ms, exit 141.2 ms, VMM peak RSS 100.7 MiB\n15 ref-b thp-on: ready 113.8 ms, exit 146.9 ms, VMM peak RSS 101.1 MiB\n16 ref-a thp-on: ready 142.6 ms, exit 164.1 ms, VMM peak RSS 100.7 MiB\n16 cand thp-off: ready 127.4 ms, exit 159.5 ms, VMM peak RSS 99.0 MiB\n16 ref-b thp-on: ready 128.1 ms, exit 160.0 ms, VMM peak RSS 101.0 MiB\n17 ref-a thp-on: ready 118.1 ms, exit 144.0 ms, VMM peak RSS 100.7 MiB\n17 cand thp-off: ready 117.2 ms, exit 148.5 ms, VMM peak RSS 99.1 MiB\n17 ref-b thp-on: ready 120.5 ms, exit 148.0 ms, VMM peak RSS 100.7 MiB\n18 ref-a thp-on: ready 117.6 ms, exit 143.9 ms, VMM peak RSS 100.9 MiB\n18 ref-b thp-on: ready 117.6 ms, exit 139.8 ms, VMM peak RSS 101.1 MiB\n18 cand thp-off: ready 115.2 ms, exit 148.5 ms, VMM peak RSS 99.2 MiB\nref-a thp-on: median ready 137.0 ms (range 111.5\u2013162.9)\nref-b thp-on: median ready 135.6 ms (range 112.5\u2013219.9)\ncand thp-off: median ready 132.3 ms (range 115.2\u2013322.0)\nReference against itself: median paired difference 1.30%, noise floor 10.55% (twice the median absolute difference)\nCandidate won 15/18 pairs (need 14); median paired improvement 3.52% (need 10.55%)\nGuard exit_ms: reference 170.0 ms, candidate 165.1 ms, change -2.9% (limit +5%)\nGuard rss_mib: reference 99.3 MiB, candidate 96.0 MiB, change -3.3% (limit +5%)\nGate rejected candidate\nevery measured boot checked against the reference: equal: 4 program lines in 54 candidate logs\nmemtouch 1 cand thp-off: exit 422.0 ms\nmemtouch 1 ref-a thp-on: exit 557.3 ms\nmemtouch 1 ref-b thp-on: exit 576.7 ms\nmemtouch 2 cand thp-off: exit 384.6 ms\nmemtouch 2 ref-b thp-on: exit 496.0 ms\nmemtouch 2 ref-a thp-on: exit 531.9 ms\nmemtouch 3 cand thp-off: exit 368.9 ms\nmemtouch 3 ref-a thp-on: exit 503.7 ms\nmemtouch 3 ref-b thp-on: exit 497.6 ms\nmemtouch 4 cand thp-off: exit 358.2 ms\nmemtouch 4 ref-b thp-on: exit 454.3 ms\nmemtouch 4 ref-a thp-on: exit 608.5 ms\nmemtouch 5 ref-b thp-on: exit 478.5 ms\nmemtouch 5 cand thp-off: exit 354.5 ms\nmemtouch 5 ref-a thp-on: exit 443.6 ms\nmemtouch 6 ref-a thp-on: exit 526.3 ms\nmemtouch 6 ref-b thp-on: exit 488.5 ms\nmemtouch 6 cand thp-off: exit 368.8 ms\nmemtouch 7 ref-b thp-on: exit 453.6 ms\nmemtouch 7 cand thp-off: exit 370.1 ms\nmemtouch 7 ref-a thp-on: exit 491.8 ms\nmemtouch 8 ref-b thp-on: exit 503.6 ms\nmemtouch 8 ref-a thp-on: exit 489.7 ms\nmemtouch 8 cand thp-off: exit 370.3 ms\nmemtouch 9 ref-b thp-on: exit 480.7 ms\nmemtouch 9 cand thp-off: exit 355.6 ms\nmemtouch 9 ref-a thp-on: exit 489.7 ms\nmemtouch 10 ref-a thp-on: exit 462.3 ms\nmemtouch 10 ref-b thp-on: exit 496.7 ms\nmemtouch 10 cand thp-off: exit 357.4 ms\nmemtouch 11 cand thp-off: exit 359.0 ms\nmemtouch 11 ref-b thp-on: exit 518.4 ms\nmemtouch 11 ref-a thp-on: exit 458.7 ms\nmemtouch 12 ref-a thp-on: exit 492.5 ms\nmemtouch 12 cand thp-off: exit 393.5 ms\nmemtouch 12 ref-b thp-on: exit 533.5 ms\nmemtouch 13 ref-a thp-on: exit 470.6 ms\nmemtouch 13 ref-b thp-on: exit 520.4 ms\nmemtouch 13 cand thp-off: exit 375.0 ms\nmemtouch 14 ref-a thp-on: exit 480.8 ms\nmemtouch 14 cand thp-off: exit 379.9 ms\nmemtouch 14 ref-b thp-on: exit 752.4 ms\nmemtouch 15 ref-a thp-on: exit 434.5 ms\nmemtouch 15 cand thp-off: exit 407.8 ms\nmemtouch 15 ref-b thp-on: exit 503.0 ms\nmemtouch 16 ref-b thp-on: exit 470.5 ms\nmemtouch 16 ref-a thp-on: exit 497.6 ms\nmemtouch 16 cand thp-off: exit 356.0 ms\nmemtouch 17 ref-b thp-on: exit 482.9 ms\nmemtouch 17 ref-a thp-on: exit 421.1 ms\nmemtouch 17 cand thp-off: exit 378.0 ms\nmemtouch 18 cand thp-off: exit 362.7 ms\nmemtouch 18 ref-a thp-on: exit 489.2 ms\nmemtouch 18 ref-b thp-on: exit 568.6 ms\nGuard memtouch exit: reference 489.7 ms, candidate 369.5 ms, median paired change -24.3% (limit +5%); reference against itself +5.4%, noise floor 15.6%\nevery memtouch boot checked against the reference: equal: 4 program lines in 54 candidate logs\nno new kernel records in 36 candidate logs (reference records: 2)"
+    }
+  ],
+  "passed": false
+}

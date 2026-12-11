@@ -1,0 +1,88 @@
+{
+  "date": "2026-12-10",
+  "kernel_sha256": "4862aaec8a9130a6611a216993f219c851f2e3050da3bb780c322b6976d00ebe",
+  "table_sha256": "c2c1b296bef22674bdb4bd1b430df35f9726d35f84e127f1c2ad0a9612a1193c",
+  "clean_rebuild_identical": true,
+  "compiler": "gcc (GCC) 16.2.1 20260810",
+  "results": [
+    {
+      "feature": "serial-console",
+      "rule": "kernel without SERIAL_8250_PNP",
+      "check": "the program's lines reach the console",
+      "unchanged_kernel_passes": true,
+      "broken_boot_fails": true,
+      "ok": true
+    },
+    {
+      "feature": "pvh-boot",
+      "rule": "kernel without PVH",
+      "check": "the hypervisor loads the kernel and the program runs",
+      "unchanged_kernel_passes": true,
+      "broken_boot_fails": true,
+      "ok": true
+    },
+    {
+      "feature": "cpus",
+      "rule": "kernel without SMP, PARAVIRT_SPINLOCKS, NR_CPUS=64",
+      "check": "the kernel log reports two CPUs on a two-vCPU boot",
+      "unchanged_kernel_passes": true,
+      "broken_boot_fails": true,
+      "ok": true
+    },
+    {
+      "feature": "pmem-root",
+      "rule": "kernel without NVDIMM_PFN",
+      "check": "the program runs from the pmem root",
+      "unchanged_kernel_passes": true,
+      "broken_boot_fails": true,
+      "ok": true
+    },
+    {
+      "feature": "initramfs-root",
+      "rule": "kernel without BLK_DEV_INITRD",
+      "check": "the program runs from the initramfs root",
+      "unchanged_kernel_passes": true,
+      "broken_boot_fails": true,
+      "ok": true
+    },
+    {
+      "feature": "network",
+      "rule": "kernel without IP_PNP",
+      "check": "ip= configures the network and DNS servers reach the program",
+      "unchanged_kernel_passes": true,
+      "broken_boot_fails": true,
+      "ok": true
+    },
+    {
+      "feature": "vsock",
+      "rule": "kernel without VIRTIO_VSOCKETS",
+      "check": "the program's environment arrives over vsock",
+      "unchanged_kernel_passes": true,
+      "broken_boot_fails": true,
+      "ok": true
+    },
+    {
+      "feature": "serial-console",
+      "rule": "command line with pnpacpi=off",
+      "check": "the program's lines reach the console and the VM powers off",
+      "unchanged_kernel_passes": true,
+      "broken_boot_fails": true,
+      "ok": true
+    },
+    {
+      "feature": "serial-console",
+      "rule": "command line with acpi=off",
+      "check": "the program's lines reach the console and the VM powers off",
+      "unchanged_kernel_passes": true,
+      "broken_boot_fails": true,
+      "ok": true
+    }
+  ],
+  "features_without_a_rule": [
+    "platform",
+    "speed",
+    "hardening",
+    "diagnostics",
+    "program-abi"
+  ]
+}

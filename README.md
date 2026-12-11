@@ -4,24 +4,24 @@ Run a Bun program in a one-vCPU Linux guest on a Mjolnir host. The launcher star
 
 ## Current numbers
 
-**109 ms from launching the hypervisor to Bun's first line of output**, measured on December 4, 2026 with the default launcher. The figures are medians from the [recorded run](benchmarks/mjolnir-initcall-trim.json) on an AMD Ryzen 5 5500U with Cloud Hypervisor v53.0, the Mjolnir PVH kernel, one vCPU, 512 MiB of guest RAM, and Bun 1.4.5.
+**75 ms from launching the hypervisor to Bun's first line of output**, measured on December 9, 2026 with the default launcher and the [guest kernel built by this repository](#guest-kernel). The figures are medians from the [recorded run](benchmarks/minimal-kernel.json) on an AMD Ryzen 5 5500U with Cloud Hypervisor v53.0, one vCPU, 512 MiB of guest RAM, and Bun 1.4.5.
 
 | Measure | Value |
 | --- | --- |
-| Launch to Bun hello | 109 ms (range 96–120 over 18 boots) |
-| Launch to hypervisor exit | 141 ms |
-| Hypervisor peak memory | 101 MiB |
-| Root image on disk | 110 MiB (512 MiB sparse file) |
+| Launch to Bun hello | 75 ms (range 70–119 over 18 boots) |
+| Launch to hypervisor exit | 106 ms |
+| Hypervisor peak memory | 82 MiB |
+| Guest kernel | 15.8 MiB file, 14.1 MiB in guest memory |
+| Guest memory left at boot | 486.5 of 512 MiB |
+| Root image on disk | 111 MiB (512 MiB sparse file) |
 
-Those figures predate the [Mjolnir boot agent](#mjolnir-boot-agent), which the default has included since the next run. In two paired runs on a busy host, the agent and its vsock device delayed the hello by a median of 9.7% and 4.9%. On a quiet host that would be roughly 115–120 ms, but that has not been measured. The root image grew by 1.3 MiB.
-
-A 5-boot profile of the new default, taken right after that run, splits the time before the hello like this:
+A 5-boot profile from the same run splits the time before the hello like this:
 
 | Phase | Time |
 | --- | --- |
-| Launch to kernel entry | 32 ms |
-| Kernel entry to PID 1 | 66 ms |
-| PID 1 to Bun hello | 9 ms |
+| Launch to kernel entry | 18 ms |
+| Kernel entry to PID 1 | 47 ms |
+| PID 1 to Bun hello | 10 ms |
 
 Each change to the launcher default passed a paired gate against the default before it:
 
@@ -32,8 +32,9 @@ Each change to the launcher default passed a paired gate against the default bef
 | [Root on persistent memory](#root-on-persistent-memory) | 195 → 136 ms | 18 of 18 wins, 30% | [report](benchmarks/mjolnir-pmem-root.json) |
 | [Skip unused kernel initcalls](#skipped-kernel-initcalls) | 137 → 109 ms | 18 of 18 wins, 21% | [report](benchmarks/mjolnir-initcall-trim.json) |
 | [Mjolnir boot agent](#mjolnir-boot-agent) (a cost, not a gain) | 166 → 183 ms | 9.7% slower, limit 10% | [report](benchmarks/mjolnir-guest-agent.json), [recheck](benchmarks/recheck-3/guest-agent.json) |
+| [Guest kernel built for this guest](#guest-kernel) | 111 → 75 ms | 17 of 18 wins, 31% | [report](benchmarks/minimal-kernel.json) |
 
-Each row compares two configurations within one run. Host speed varied a lot between runs, so the rows do not chain into one total. After each promotion, the earlier comparisons were re-run against the new default and every decision held ([after pmem root](benchmarks/recheck), [after initcall trim](benchmarks/recheck-2)).
+Two later candidates, [guest RAM without huge pages](#guest-ram-without-huge-pages-rejected) and [skipping the kernel's crypto self-tests](#kernel-crypto-self-tests-rejected), were rejected and the default kept. Each row compares two configurations within one run. Host speed varied a lot between runs, so the rows do not chain into one total. After each promotion, the earlier comparisons were re-run against the new default and every decision held ([after pmem root](benchmarks/recheck), [after initcall trim](benchmarks/recheck-2)).
 
 To measure the current default on your host after building:
 
@@ -43,18 +44,19 @@ python3 scripts/bench-boot.py --profile --variant pmem ROOT_MODE=pmem
 
 ## Run the included example
 
-On the x86-64 Mjolnir host, you need access to `/dev/kvm`, the kernel at `/var/lib/mjolnir/vmlinux-ch`, and Cloud Hypervisor at `/usr/local/bin/cloud-hypervisor`. Building the image requires `bun`, `musl-gcc`, `python3`, `gzip`, e2fsprogs (`mke2fs`, `debugfs`), and `unshare` with unprivileged user namespaces. The build expects the host’s glibc libraries under `/usr/lib` and its loader at `/usr/lib64/ld-linux-x86-64.so.2`. Building the boot agent needs the Mjolnir source next to this repository (or at `MJOLNIR_SRC`) and Rust with the `x86_64-unknown-linux-musl` target.
+On the x86-64 Mjolnir host, you need access to `/dev/kvm`, the [guest kernel](#guest-kernel) from `sh scripts/build-kernel.sh`, and Cloud Hypervisor at `/usr/local/bin/cloud-hypervisor`. Building the image requires `bun`, `musl-gcc`, `python3`, `gzip`, e2fsprogs (`mke2fs`, `debugfs`), and `unshare` with unprivileged user namespaces. The build expects the host’s glibc libraries under `/usr/lib` and its loader at `/usr/lib64/ld-linux-x86-64.so.2`. Building the boot agent needs the Mjolnir source next to this repository (or at `MJOLNIR_SRC`) and Rust with the `x86_64-unknown-linux-musl` target.
 
-From the repository root, build the agent and the image, boot it, and read the guest output:
+From the repository root, build the kernel, the agent and the image, boot it, and read the guest output:
 
 ```sh
+sh scripts/build-kernel.sh
 sh scripts/build-agent.sh
 sh scripts/build.sh
 sh scripts/boot.sh
 tail -n 20 out/serial.log
 ```
 
-Look for `bun-microkernel: hello sum=10` followed by the Bun version, then `bun-microkernel: exit 0`. For an automated smoke test of the included example, run `sh scripts/check.sh` after building. It boots the image, checks the default serial log for the hello and success markers, and prints `ok`.
+Look for `bun-microkernel: hello sum=10` followed by the Bun version, then `bun-microkernel: exit 0`. For an automated smoke test of the included example, run `sh scripts/check.sh` after building. It checks the [feature table](#feature-table), boots the image, checks the default serial log for the hello and success markers, and prints `ok`.
 
 ## Run your own program
 
@@ -117,11 +119,15 @@ Set overrides on the command that uses them. For example, `MEMORY=1G sh scripts/
 | Build | `BUN` | `bun` on the host PATH | Bun executable to package |
 | Build | `AGENT` | `out/mjolnir-boot-agent` | Boot agent to include as `/bin/mjolnir-boot-agent`; set it empty to build without one |
 | Build agent | `MJOLNIR_SRC` | `../mjolnir` | Mjolnir source tree that [scripts/build-agent.sh](scripts/build-agent.sh) builds the agent from |
-| Boot | `KERNEL` | `/var/lib/mjolnir/vmlinux-ch` | PVH kernel |
+| Build kernel | `KERNEL_BRANCH` | `ch-6.12.8` | Branch of Cloud Hypervisor's Linux tree that [scripts/build-kernel.sh](scripts/build-kernel.sh) clones into `out/kernel/linux` |
+| Boot | `KERNEL` | `out/kernel/vmlinux-min` | PVH kernel. `KERNEL=/var/lib/mjolnir/vmlinux-ch` boots Mjolnir's general-purpose kernel |
 | Boot | `CLOUD_HYPERVISOR` | `/usr/local/bin/cloud-hypervisor` | Hypervisor executable |
 | Boot | `MEMORY` | `512M` | Guest RAM |
+| Boot | `CPUS` | `1` | Virtual CPUs, at most 64 |
 | Build | `ROOTFS_SIZE` | `512M` | Size of the ext4 root filesystem (the file is sparse) |
-| Boot | `INITCALL_BLACKLIST` | from [scripts/defaults.sh](scripts/defaults.sh) | Kernel initcalls to skip, comma-separated; set it empty to skip none |
+| Boot | `INITCALL_BLACKLIST` | from [scripts/defaults.sh](scripts/defaults.sh) | Kernel initcalls to skip, comma-separated; set it empty to skip none. The default names the one that exists in the default kernel |
+| Boot | `GUEST_THP` | `on`, from [scripts/defaults.sh](scripts/defaults.sh) | Whether the hypervisor asks the host for transparent huge pages for guest RAM; see [Guest RAM without huge pages](#guest-ram-without-huge-pages-rejected) |
+| Boot | `CMDLINE_EXTRA` | empty, from [scripts/defaults.sh](scripts/defaults.sh) | Extra kernel command-line words, added after the default or `CMDLINE` and checked against the [feature table](#feature-table); see [Kernel crypto self-tests](#kernel-crypto-self-tests-rejected) |
 | Boot | `ROOT_MODE` | `pmem`, from [scripts/defaults.sh](scripts/defaults.sh) | `pmem` maps the ext4 image as the root; `initramfs` unpacks the cpio archive |
 | Boot | `ROOTFS` | `out/rootfs.ext4` | Root image for `pmem` |
 | Boot | `INITRAMFS` | `out/initramfs.cpio` | Archive for `initramfs` (falls back to gzip for older builds) |
@@ -129,8 +135,81 @@ Set overrides on the command that uses them. For example, `MEMORY=1G sh scripts/
 | Boot | `AGENT_CID` | `3` | Guest vsock context ID |
 | Boot | `APP` | `/app/main.js` | Program in the image to run, e.g. `/app/workloads/timer.js` |
 | Boot | `SERIAL` | `out/serial.log` | Guest console output file |
-| Boot | `CMDLINE` | depends on `ROOT_MODE`; see [scripts/boot.sh](scripts/boot.sh) | Kernel command line |
+| Boot | `CMDLINE` | depends on `ROOT_MODE`; generated into [scripts/features.sh](scripts/features.sh) | Kernel command line, checked against the [feature table](#feature-table) |
+| Boot | `FEATURE_OVERRIDE` | unset | Set to `1` to boot a command line or device set the feature table refuses |
 | Check | `TIMEOUT` | `20` | Maximum seconds for the example boot |
+
+## Guest kernel
+
+`sh scripts/build-kernel.sh` builds the kernel the launcher boots by default. It clones Cloud Hypervisor's Linux branch (6.12.8, the source Mjolnir's kernel is built from) and turns on only the 116 options listed in [kernel/bun-guest.config](kernel/bun-guest.config), which is generated from the [feature table](#feature-table). Every other option that has a prompt is off. The build takes about three minutes on 12 threads and needs `gcc`, `make`, `flex`, `bison`, `bc` and libelf.
+
+| | Mjolnir's kernel | This kernel |
+| --- | --- | --- |
+| File | 34.5 MiB | 15.8 MiB |
+| Guest memory the kernel image covers | 34.2 MiB | 14.1 MiB |
+| Guest memory available at boot (of 512 MiB) | 465.7 MiB | 486.5 MiB |
+| Launch to Bun hello | 111 ms | 75 ms |
+| Launch to hypervisor exit | 139 ms | 106 ms |
+| Hypervisor peak memory | 104 MiB | 82 MiB |
+| Program touching 192 MiB, launch to exit | 323 ms | 241 ms |
+
+In the [December 9 run](benchmarks/minimal-kernel.json) the new kernel reached the Bun hello sooner in 17 of 18 paired boots, a median paired improvement of 31% against a noise floor of 10.4%. The gate was 14 of 18 wins, at least 10% improvement, and no more than 5% regression in exit time, hypervisor memory, or the memory-touching program. It was not blind: it was written after exploratory boots had shown the kernel reaching power-off at about 80 ms by its own clock against 225 ms.
+
+**What is in it.** PVH boot under KVM, SMP, ACPI, PCI, the serial console, ext4 with DAX on virtio-pmem, an uncompressed initramfs, TCP/IP (IPv4 and IPv6) with `ip=` configuration, virtio-net, vsock, tmpfs, proc, sysfs, epoll, futex, io_uring, inotify and file locks. Speculation mitigations, stack protector, hardened slab freelists, fortified string functions and kernel IBT are on, as in Mjolnir's kernel.
+
+**What is not.** Anything else Mjolnir's kernel has. The ones most likely to matter: virtio-blk, virtio-fs and FUSE, dm-crypt, the kernel crypto API beyond CRC32C, cgroups, namespaces, seccomp, BPF, System V IPC, POSIX message queues, AIO, pseudo-terminals, swap, NUMA, loadable modules, 32-bit programs, compressed initramfs images, and the VM generation ID driver. A guest that needs one of these adds a feature to the table and rebuilds, or boots with `KERNEL=/var/lib/mjolnir/vmlinux-ch`. Stack traces in a kernel panic come from the guess unwinder and can list stale frames; that saves 1.7 MiB of unwind tables. The kernel log buffer is 16 KiB.
+
+**Evidence.** Eight programs printed the same console lines on both kernels with the same image and command line, including the SHA-256, randomness and whole-filesystem checks, and so did all 108 measured boots. Mjolnir's boot agent answered `ping`, `reseed_entropy` and `set_wall_time` over vsock on both. The 14 checks in [scripts/check-env.py](scripts/check-env.py), which cover the vsock environment handoff and `ip=` network configuration with DNS, passed identically. In that run the `ip=` check had no network device attached, although the report says it did: the check never asked for one. The feature table refused the boot and exposed this on December 10. With the device attached, the check passes on both kernels. No boot of the new kernel printed a kernel record the reference never did, and the image file was unchanged. The checker rejected a log with one changed digit, and a real boot of the new kernel with `pnpacpi=off`, which loses the program's console lines.
+
+**Outside the evidence.** Only what those programs and checks exercise is compared. `/proc`, `/sys` and `/dev` differ by design. No test sends traffic over the network device or runs more than one vCPU. System calls for features left out now fail where they succeeded before; no corpus program uses one. The kernels were also built by different compilers (GCC 15.2 in April and 16.2 now), so the comparison is of the two files, not of the two configurations alone.
+
+Three faults found on the way, each now a rule in the feature table:
+
+- Without `NVDIMM_PFN` the pmem driver binds but never creates `/dev/pmem0`.
+- Without `SERIAL_8250_PNP` the UART is found by the legacy probe and gets no transmit interrupts. Kernel messages still appear, but the program's output is lost. This is the mutation above.
+- A build without SMP hung before the first kernel message in most quiet boots and never with the full log on. The cause was not found, and SMP stayed on.
+
+Of the nine [skipped initcalls](#skipped-kernel-initcalls), only `param_sysfs_builtin_init` exists in this kernel, and since December 10 it is the only one the launcher passes by default. The December 9 run passed all nine to both kernels; the other eight name functions this kernel does not contain. The earlier targets in [verification](verification) were measured on Mjolnir's kernel and have not been re-run on this one.
+
+### Feature table
+
+[kernel/features.toml](kernel/features.toml) is the one place that says what the guest can do. Each feature lists the kernel options, the command-line words and the hypervisor device that have to agree for it to work. Three things come from it:
+
+- `python3 scripts/features.py generate` writes the kernel fragment and the launcher's default command lines ([scripts/features.sh](scripts/features.sh)). Neither is edited by hand, and `sh scripts/check.sh` fails if either is stale.
+- [scripts/boot.sh](scripts/boot.sh) checks any boot that sets `CMDLINE` or `CMDLINE_EXTRA` against the table and exits 2 with the reason when it does not fit. `FEATURE_OVERRIDE=1` boots it anyway. The default command line is not checked at boot, so the default path does not start Python.
+- `sh scripts/build-kernel.sh` writes `out/kernel/vmlinux-min.features.json`: the kernel's SHA-256, source commit and configuration digest, the default command lines, and the table. A host can check its own device list and command line against that file.
+
+The table refuses:
+
+| Combination | Reason |
+| --- | --- |
+| `pnpacpi=off` or `acpi=off` | The program's console output is lost |
+| Another `console=`, `root=`, `rootfstype=`, `init=`, `panic=` or `reboot=` | It replaces a word a feature sets |
+| Pmem root words without a pmem device, or two roots | A boot has exactly one root |
+| `ip=` without a network device, `MJ_ENV=` without a vsock device | The word needs the device |
+| A device no feature drives, such as virtio-rng or virtio-blk | The kernel has no driver for it |
+| More than 64 vCPUs | The kernel starts at most 64 |
+| An `initcall_blacklist` name the kernel lacks (checked by `scripts/check.sh`) | The word would do nothing |
+
+Words no feature owns, such as `cryptomgr.notests` or `BUN_APP=`, pass.
+
+`python3 scripts/test-features.py` shows that each rule is real. For seven features it builds a kernel without one of the feature's options and runs the feature's boot check; the unchanged kernel must pass and the mutant must fail. It does the same for each forbidden word. In the [December 10 run](benchmarks/feature-table.json) all nine passed:
+
+| Feature | Kernel built without | What fails |
+| --- | --- | --- |
+| Serial console | `SERIAL_8250_PNP` | The program's lines never reach the console |
+| PVH boot | `PVH` | The hypervisor cannot start the kernel |
+| CPUs | `SMP` | A two-vCPU boot does not bring up the second CPU |
+| Pmem root | `NVDIMM_PFN` | No root device |
+| Initramfs root | `BLK_DEV_INITRD` | No root |
+| Network | `IP_PNP` | `ip=` leaves no DNS servers for the program |
+| vsock | `VIRTIO_VSOCKETS` | The program's environment never arrives |
+
+The same run rebuilt the kernel in an empty directory and got a byte-identical file. That needed one fix: the kernel banner counted the builds made in a directory, and the build now sets the count to 1. The check is for one host and one compiler; another GCC version will give a different file.
+
+The table only holds couplings already known. Five features (platform, speed, hardening, diagnostics, program ABI) are option lists with no rule to break, and nothing tests that each of their options is needed.
+
+**Re-run on December 10.** The kernel now in use differs from the one measured on December 9 by 75 bytes, from the banner change. The [re-run of the gate](benchmarks/minimal-kernel-rerun.json) on it, with only the one remaining skipped initcall, passed every behaviour stage and was rejected on timing: the candidate won 17 of 18 pairs with a 29% median improvement, but the host was busy with other work (load average 16 on 12 threads, the reference taking 323 ms where it took 111 ms the day before) and the noise floor was 36%. The December 9 numbers above remain the record; they have not been reproduced on the rebuilt file on a quiet host.
 
 ## Root on persistent memory
 
@@ -156,7 +235,7 @@ python3 verified-opt/run.py verification/pmem-root.json --attribute --promote > 
 
 ## Skipped kernel initcalls
 
-The launcher passes `initcall_blacklist=` to skip nine kernel initcalls for devices and features this guest never uses. Without them the guest has no `/dev/loop*`, `/dev/ram*`, `/dev/hwrng` or `/dev/kvm`, no NVMe support, no jitter-entropy generator in the kernel crypto API, no ACPI PM timer as a backup clocksource, and no `/sys/module/*/parameters` for built-in drivers. Randomness still comes from the kernel's CPU-seeded generator, and the clock is still the paravirtual KVM clock. If your program needs one of the skipped features, remove it from `INITCALL_BLACKLIST_DEFAULT` in [scripts/defaults.sh](scripts/defaults.sh), or run with `INITCALL_BLACKLIST= sh scripts/boot.sh` to skip none. The full list, with what each one provides, is in [verification/initcall_trim.py](verification/initcall_trim.py).
+On Mjolnir's kernel the launcher passed `initcall_blacklist=` to skip nine kernel initcalls for devices and features this guest never uses. The [guest kernel](#guest-kernel) contains only one of the nine, so the default list is now that one, and `sh scripts/check.sh` fails if the list names a function the kernel lacks. To boot Mjolnir's kernel with the full list, set `INITCALL_BLACKLIST` to the names in [verification/initcall_trim.py](verification/initcall_trim.py). Without them the guest has no `/dev/loop*`, `/dev/ram*`, `/dev/hwrng` or `/dev/kvm`, no NVMe support, no jitter-entropy generator in the kernel crypto API, no ACPI PM timer as a backup clocksource, and no `/sys/module/*/parameters` for built-in drivers. Randomness still comes from the kernel's CPU-seeded generator, and the clock is still the paravirtual KVM clock. If your program needs one of the skipped features, remove it from `INITCALL_BLACKLIST_DEFAULT` in [scripts/defaults.sh](scripts/defaults.sh), or run with `INITCALL_BLACKLIST= sh scripts/boot.sh` to skip none. The full list, with what each one provides, is in [verification/initcall_trim.py](verification/initcall_trim.py).
 
 Skipping `virtio_rng` does not delay or weaken the kernel's random generator. With and without the trim, the kernel logs `random: crng init done` about 4 ms into boot, seeded from the CPU's RDRAND and RDSEED instructions, before the virtio-rng driver would load. The driver only adds host entropy later, while the guest runs. Restoring a memory snapshot is different, because every copy resumes with the same generator state. Mjolnir handles that case with its guest agent, which mixes and credits 32 fresh host bytes through the `RNDADDENTROPY` ioctl before the VM is exposed. That path does not use virtio-rng. This guest has no Mjolnir agent yet, so snapshot copies of it would share random state. Bun's own userspace generators would also need reseeding after a restore. Skipping `svm_init` and `vmx_init` removes KVM inside the guest, which is only needed to run VMs within it. The host's KVM, managed by Mjolnir, still runs the guest.
 
@@ -190,6 +269,46 @@ What the timing does not cover: no host talks to the agent during the benchmark 
 
 ```sh
 python3 verified-opt/run.py verification/guest-agent.json --attribute --promote > out/guest-agent.json
+```
+
+## Guest RAM without huge pages (rejected)
+
+`GUEST_THP=off sh scripts/boot.sh` starts the hypervisor with `thp=off`, so it does not ask the host for 2 MiB pages for guest RAM. The default stays `on`, which is Cloud Hypervisor's own default. The candidate was tried on December 8, 2026 and did not pass its gate.
+
+The idea came from a profile taken while the host had little free memory. The hypervisor then spent about 35 ms loading the kernel into guest RAM, most of the 52 ms before the guest started, and eight unrecorded exploratory rounds showed a 185 ms hello with `on` against 150 ms with `off`. The gate was written after that: 14 of 18 wins, at least 10% improvement, no more than 5% regression in exit time or memory, and a program that touches 192 MiB of fresh memory finishing no more than 5% later. Rebuilding the image for the new program freed host memory, and the kernel load dropped to about 8 ms with either setting before the recorded run began.
+
+| Run | Hello, median paired change | Wins | Needed | 192 MiB program, launch to exit |
+| --- | --- | --- | --- | --- |
+| [Recorded run](benchmarks/mjolnir-guest-thp.json) | 1.0% slower (108.6 → 108.3 ms medians) | 7 of 18 | 10% | 466 → 366 ms, timer rounded to 50 ms |
+| [Rerun](benchmarks/mjolnir-guest-thp-rerun.json) | 3.5% faster (137.0 → 132.3 ms) | 15 of 18 | 10.6% (noise floor) | 490 → 370 ms, 24% faster |
+
+The recorded run is the decision. The rerun exists because the first run timed the memory program with a wait that rounds to 50 ms. It ran without the promotion step and was rejected as well.
+
+Behavior was the same on both settings. Eight programs printed the same console lines, including the new [memtouch.js](guest/workloads/memtouch.js), and so did all 108 measured boots of each run. No candidate boot printed a new kernel record and the image file was unchanged. The checker rejected a log with one changed digit and a real boot given 96 MiB of RAM, too little for the memory program.
+
+Two results are worth keeping, neither of which the gate asked about:
+
+- **The memory program was faster with `off` in both runs**, by about 100 ms of 470 ms, with no overlap between the two settings in the rerun. The host had only 52–94 MiB of free memory in 2 MiB blocks at the time. Its huge-page policy is `enabled=always`, `defrag=madvise`, so with `on` the host compacts memory while the guest waits, and with `off` the guest still gets huge pages when they are free. On a host with plenty of free huge pages the difference is not measured.
+- **Slow runs earlier in this README may have the same cause.** The 166–183 ms boots in the boot agent runs were put down to desktop load. A 35 ms kernel load from huge-page compaction would produce the same figures. That was not checked at the time.
+
+Adding the memory program changed the image, so the targets now pin archive SHA-256 `ae84b30c…`. That pin also takes in the environment handoff, which had changed the image without a new pin. The boot agent target's file-listing check was updated to allow the files added since its run.
+
+```sh
+python3 verified-opt/run.py verification/guest-thp.json --attribute --benchmark > out/guest-thp.json
+```
+
+## Kernel crypto self-tests (rejected)
+
+`CMDLINE_EXTRA=cryptomgr.notests sh scripts/boot.sh` makes the kernel skip the known-answer tests it runs on its own crypto algorithms at boot. The default keeps the tests. The candidate was tried on December 8, 2026 and did not pass its gate.
+
+In the [recorded run](benchmarks/mjolnir-crypto-notests.json) the candidate reached the Bun hello sooner in 13 of 18 pairs, one short of the 14 required. The median paired improvement was 2.6%, against a noise floor of 13.4% on a host whose desktop was in use. The medians were 107.9 ms with the tests and 102.4 ms without. The gate (14 of 18 wins, at least 5%, no more than 5% regression in exit time or memory) was set from the probe figures below. Eight exploratory end-to-end rounds before it showed no difference that could be told from noise.
+
+The saving is real but small. Measured inside the guest over seven probe boots each, the initcall that runs the tests fell from 5.3 ms to 0.6 ms, and the kernel started init at 50.4 ms in place of 55.5 ms. That is about 5 ms of a 108 ms boot, which this gate cannot separate from noise on this host.
+
+Behavior was the same on both command lines. Eight programs printed the same console lines, including the SHA-256, randomness and whole-filesystem checks, and so did all 54 measured boots. No candidate boot printed a new kernel record and the image file was unchanged. The checker rejected a log with one changed digest digit, and a real boot whose command line had the new word glued to `init=`, which panics. Outside the evidence: no program in the corpus uses the kernel's own crypto API, and `/proc/crypto` is not compared.
+
+```sh
+python3 verified-opt/run.py verification/crypto-notests.json --attribute --benchmark > out/crypto-notests.json
 ```
 
 ## Initramfs encoding

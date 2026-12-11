@@ -1,8 +1,10 @@
 """Adapters for the recorded Bun 1.4.5 image on the Mjolnir host.
 
-BASELINE is the raw archive built from the reviewed tree that added Mjolnir's boot agent
-and linger.js (re-pinned by the guest-agent promotion). Earlier reports name 82e9ba39…
-(before the agent), 88fa3d1d… (corpus without entropy.js) and a52a6c60… (hello only).
+BASELINE is the raw archive built from the reviewed tree that added memtouch.js for the
+guest-thp target. That re-pin, made by hand before the target's recorded run, also takes
+in the vsock environment handoff (new pid 1 and env.js), which had changed the image
+without a re-pin. Earlier reports name 1154ba61… (agent and linger.js), 82e9ba39… (before
+the agent), 88fa3d1d… (corpus without entropy.js) and a52a6c60… (hello only).
 """
 import gzip
 import hashlib
@@ -12,7 +14,7 @@ import shutil
 import subprocess
 import sys
 
-BASELINE = "1154ba61991ae77c8679acd6fdd001cdfbf6186d38c0dcf0c9c97b670530f389"
+BASELINE = "ae84b30c238aa5fcdf2372cdc602f5c6c33f77ae7a1f1597f6528049e771dbe8"
 WORK = Path(os.environ["VERIFY_WORK"])
 REFERENCE = WORK / "reference.cpio"
 GZIP = WORK / "initramfs.cpio.gz"

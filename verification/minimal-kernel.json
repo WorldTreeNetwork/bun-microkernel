@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "target": "minimal-kernel-vs-mjolnir-kernel",
+  "claim": "The kernel built by scripts/build-kernel.sh from kernel/bun-guest.config gives every corpus workload the same console lines as Mjolnir's kernel on the same image and command line, including randomness, SHA-256 and whole-filesystem digests; Mjolnir's boot agent answers the same requests over vsock; the vsock environment handoff and ip= network configuration pass the same checks; it prints no kernel record the reference never did; and the image file is unchanged. Promotion requires the gate below, with the improvement also above the measured noise floor.",
+  "gate": {
+    "rounds": 18,
+    "min_wins": 14,
+    "min_gain_percent": 10,
+    "max_exit_regression_percent": 5,
+    "max_rss_regression_percent": 5,
+    "max_memtouch_exit_regression_percent": 5
+  },
+  "commands": {
+    "prepare": ["python3", "minimal_kernel.py", "prepare"],
+    "attribution": ["python3", "minimal_kernel.py", "attribution"],
+    "differential": ["python3", "minimal_kernel.py", "differential"],
+    "mutation": ["python3", "minimal_kernel.py", "mutation"],
+    "proof": ["lean", "+leanprover/lean4:v4.35.0", "-DwarningAsError=true", "Console.lean"],
+    "benchmark": ["python3", "minimal_kernel.py", "benchmark"],
+    "promote": ["python3", "minimal_kernel.py", "promote"]
+  }
+}

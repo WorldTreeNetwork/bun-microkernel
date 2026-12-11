@@ -8,15 +8,17 @@ also boot with a virtio-net device and an ip= word carrying DNS servers (needs s
 because Cloud Hypervisor creates the TAP device)."""
 import json, os, socket, struct, subprocess, sys, threading, time
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import features
+
 os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 KERNEL = os.environ.get("KERNEL", "/var/lib/mjolnir/vmlinux-ch")
 CH = os.environ.get("CLOUD_HYPERVISOR", "/usr/local/bin/cloud-hypervisor")
 VSOCK = "out/env.vsock"
 SERIAL = "out/env-serial.log"
-BLACKLIST = dict(l.split("=", 1) for l in open("scripts/defaults.sh").read().splitlines()
-                 if l and not l.startswith("#"))["INITCALL_BLACKLIST_DEFAULT"]
-BASE = ("console=ttyS0 reboot=k panic=1 quiet root=/dev/pmem0 rw rootfstype=ext4 "
-        "rootflags=dax init=/init initcall_blacklist=" + BLACKLIST)
+TABLE = features.load()
+BASE = (features.default_cmdline(TABLE, "pmem-root") + " initcall_blacklist="
+        + features.defaults()["INITCALL_BLACKLIST_DEFAULT"])
 SECRET = "s3cret-VALUE-must-not-leak"
 
 
@@ -59,9 +61,15 @@ def boot(words, app="/app/workloads/env.js", net=False):
     for p in (VSOCK, SERIAL):
         if os.path.exists(p):
             os.unlink(p)
+    # Created here so the log stays readable when the hypervisor runs under sudo.
+    open(SERIAL, "w").close()
+    cmdline = f"{BASE} {words} BUN_APP={app}".strip()
+    problems = features.violations(TABLE, cmdline, ["serial", "pmem", "vsock"] + ["net"] * net)
+    if problems:
+        sys.exit(f"kernel/features.toml refuses this boot: {problems}")
     cmd = [CH, "--kernel", KERNEL, "--pmem", "file=out/rootfs.ext4,discard_writes=on",
            "--vsock", f"cid=3,socket={VSOCK}",
-           "--cmdline", f"{BASE} {words} BUN_APP={app}".strip(), "--cpus", "boot=1",
+           "--cmdline", cmdline, "--cpus", "boot=1",
            "--memory", "size=512M", "--serial", f"file={SERIAL}", "--console", "off"]
     if net:
         cmd = ["sudo", "-n"] + cmd + ["--net", "tap=mjenvtest0,ip=10.123.0.1,mask=255.255.255.0"]
@@ -140,7 +148,8 @@ check("unknown MJ_ENV exits 78", "env: unknown MJ_ENV" in log and "exit 78" in l
 
 if "--net" in sys.argv:
     srv = serve(frame([]))
-    log, _ = boot("MJ_ENV=vsock ip=10.123.0.2::10.123.0.1:255.255.255.0::eth0:off:8.8.8.8:1.1.1.1")
+    log, _ = boot("MJ_ENV=vsock ip=10.123.0.2::10.123.0.1:255.255.255.0::eth0:off:8.8.8.8:1.1.1.1",
+                  net=True)
     check("net: dns.getServers and localhost",
           'bun-microkernel: dns ["8.8.8.8","1.1.1.1"]' in log
           and "bun-microkernel: localhost 127.0.0.1" in log, log)

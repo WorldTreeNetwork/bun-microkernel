@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "target": "mjolnir-crypto-notests-vs-self-tests",
+  "claim": "Booting with cryptomgr.notests, which makes the kernel skip the known-answer self-tests it runs on its own crypto algorithms at boot, gives every corpus workload the same console lines as the default command line on the same image, including randomness, SHA-256 and whole-filesystem digests, adds no kernel warning or error, and leaves the image file unchanged. Promotion requires the gate below, with the improvement also above the measured noise floor.",
+  "gate": {
+    "rounds": 18,
+    "min_wins": 14,
+    "min_gain_percent": 5,
+    "max_exit_regression_percent": 5,
+    "max_rss_regression_percent": 5
+  },
+  "commands": {
+    "prepare": ["python3", "crypto_notests.py", "prepare"],
+    "attribution": ["python3", "crypto_notests.py", "attribution"],
+    "differential": ["python3", "crypto_notests.py", "differential"],
+    "mutation": ["python3", "crypto_notests.py", "mutation"],
+    "proof": ["lean", "+leanprover/lean4:v4.35.0", "-DwarningAsError=true", "Console.lean"],
+    "benchmark": ["python3", "crypto_notests.py", "benchmark"],
+    "promote": ["python3", "crypto_notests.py", "promote"]
+  }
+}

@@ -1,0 +1,83 @@
+{
+  "target": "mjolnir-crypto-notests-vs-self-tests",
+  "claim": "Booting with cryptomgr.notests, which makes the kernel skip the known-answer self-tests it runs on its own crypto algorithms at boot, gives every corpus workload the same console lines as the default command line on the same image, including randomness, SHA-256 and whole-filesystem digests, adds no kernel warning or error, and leaves the image file unchanged. Promotion requires the gate below, with the improvement also above the measured noise floor.",
+  "manifest_sha256": "bf929f32991c3b457b33a50ada980cd8a5780a824e87defee6092a9834ad0124",
+  "revision": "001a36e-dirty",
+  "gate": {
+    "rounds": 18,
+    "min_wins": 14,
+    "min_gain_percent": 5,
+    "max_exit_regression_percent": 5,
+    "max_rss_regression_percent": 5
+  },
+  "checks": [
+    {
+      "stage": "prepare",
+      "argv": [
+        "python3",
+        "crypto_notests.py",
+        "prepare"
+      ],
+      "exit": 0,
+      "seconds": 0.656,
+      "output": "initramfs.cpio: sha256 ae84b30c238aa5fcdf2372cdc602f5c6c33f77ae7a1f1597f6528049e771dbe8 (pinned build)\nrootfs.ext4: sha256 a616be1c68cc52afe0bd47e948d2a3b1bb1c201e40e1134f16acebab81be3ab9\nhost 7.2.6-arch2-1 x86_64, guest kernel 744fe3745f5baaeba662d6fdf9425d1ff86bb9832414d58d0c69d4688d3feaf4, memory 512M, vcpus 1\ncloud-hypervisor v53.0\nMigration Protocol Versions: 0"
+    },
+    {
+      "stage": "attribution",
+      "argv": [
+        "python3",
+        "crypto_notests.py",
+        "attribution"
+      ],
+      "exit": 0,
+      "seconds": 29.833,
+      "output": "self-tests on: crypto_algapi_init 5.27 ms, aesni_init 0.22 ms; all initcalls 42.4 ms; kernel starts init at 55.5 ms (medians of 7 probe boots, initcall_debug on)\ncryptomgr.notests: crypto_algapi_init 0.63 ms, aesni_init 0.18 ms; all initcalls 36.5 ms; kernel starts init at 50.4 ms (medians of 7 probe boots, initcall_debug on)\nself-tests: median launch to Bun hello 111.9 ms over 5 boots\n  launch to kernel entry      25.6 ms   22.9%\n  kernel entry to pid 1       77.6 ms   69.3%\n  pid 1 to Bun hello          11.5 ms   10.2%\n  Bun hello to VMM exit       30.9 ms  (after the measured interval)\n  VMM peak RSS               103.6 MiB\nnotests: median launch to Bun hello 102.6 ms over 5 boots\n  launch to kernel entry      25.7 ms   25.0%\n  kernel entry to pid 1       69.1 ms   67.3%\n  pid 1 to Bun hello          10.4 ms   10.1%\n  Bun hello to VMM exit       28.9 ms  (after the measured interval)\n  VMM peak RSS               103.7 MiB"
+    },
+    {
+      "stage": "differential",
+      "argv": [
+        "python3",
+        "crypto_notests.py",
+        "differential"
+      ],
+      "exit": 0,
+      "seconds": 7.263,
+      "output": "hello: equal: 4 program lines in 1 candidate logs\nfileio: equal: 7 program lines in 1 candidate logs\ntimer: equal: 4 program lines in 1 candidate logs\nexit3: equal: 4 program lines in 1 candidate logs\nkill: equal: 4 program lines in 1 candidate logs\nfstree: equal: 39 program lines in 1 candidate logs\nentropy: equal: 11 program lines in 1 candidate logs\nmemtouch: equal: 4 program lines in 1 candidate logs\nno new kernel records in 8 candidate logs (reference records: 2)\nroot image unchanged after every workload"
+    },
+    {
+      "stage": "mutation",
+      "argv": [
+        "python3",
+        "crypto_notests.py",
+        "mutation"
+      ],
+      "exit": 0,
+      "seconds": 5.643,
+      "output": "checker rejected a log with one changed SHA-256 digit\nchecker rejected a real boot whose command line glued the new word to init="
+    },
+    {
+      "stage": "proof",
+      "argv": [
+        "lean",
+        "+leanprover/lean4:v4.35.0",
+        "-DwarningAsError=true",
+        "Console.lean"
+      ],
+      "exit": 0,
+      "seconds": 0.279,
+      "output": ""
+    },
+    {
+      "stage": "benchmark",
+      "argv": [
+        "python3",
+        "crypto_notests.py",
+        "benchmark"
+      ],
+      "exit": 1,
+      "seconds": 8.423,
+      "output": "1 cand notests: ready 103.1 ms, exit 145.6 ms, VMM peak RSS 103.6 MiB\n1 ref-b self-tests: ready 120.4 ms, exit 152.5 ms, VMM peak RSS 105.6 MiB\n1 ref-a self-tests: ready 105.8 ms, exit 139.9 ms, VMM peak RSS 103.6 MiB\n2 ref-b self-tests: ready 119.9 ms, exit 142.8 ms, VMM peak RSS 101.7 MiB\n2 cand notests: ready 95.2 ms, exit 118.0 ms, VMM peak RSS 103.6 MiB\n2 ref-a self-tests: ready 112.7 ms, exit 142.4 ms, VMM peak RSS 101.6 MiB\n3 ref-a self-tests: ready 112.7 ms, exit 144.8 ms, VMM peak RSS 103.6 MiB\n3 ref-b self-tests: ready 114.8 ms, exit 140.3 ms, VMM peak RSS 103.6 MiB\n3 cand notests: ready 112.0 ms, exit 140.7 ms, VMM peak RSS 103.6 MiB\n4 cand notests: ready 101.7 ms, exit 139.4 ms, VMM peak RSS 103.6 MiB\n4 ref-a self-tests: ready 102.0 ms, exit 131.8 ms, VMM peak RSS 103.5 MiB\n4 ref-b self-tests: ready 109.7 ms, exit 131.7 ms, VMM peak RSS 103.7 MiB\n5 ref-b self-tests: ready 103.4 ms, exit 129.3 ms, VMM peak RSS 103.6 MiB\n5 ref-a self-tests: ready 106.9 ms, exit 140.0 ms, VMM peak RSS 105.6 MiB\n5 cand notests: ready 101.3 ms, exit 131.1 ms, VMM peak RSS 103.6 MiB\n6 ref-b self-tests: ready 114.0 ms, exit 142.4 ms, VMM peak RSS 103.6 MiB\n6 cand notests: ready 111.2 ms, exit 136.1 ms, VMM peak RSS 103.6 MiB\n6 ref-a self-tests: ready 97.5 ms, exit 133.5 ms, VMM peak RSS 101.7 MiB\n7 cand notests: ready 121.8 ms, exit 147.6 ms, VMM peak RSS 105.6 MiB\n7 ref-a self-tests: ready 109.8 ms, exit 141.7 ms, VMM peak RSS 103.6 MiB\n7 ref-b self-tests: ready 107.2 ms, exit 129.7 ms, VMM peak RSS 103.7 MiB\n8 ref-b self-tests: ready 106.7 ms, exit 135.1 ms, VMM peak RSS 103.6 MiB\n8 cand notests: ready 111.1 ms, exit 138.2 ms, VMM peak RSS 103.7 MiB\n8 ref-a self-tests: ready 113.6 ms, exit 143.7 ms, VMM peak RSS 103.6 MiB\n9 cand notests: ready 99.0 ms, exit 120.6 ms, VMM peak RSS 103.6 MiB\n9 ref-b self-tests: ready 113.0 ms, exit 136.9 ms, VMM peak RSS 103.6 MiB\n9 ref-a self-tests: ready 108.8 ms, exit 137.7 ms, VMM peak RSS 103.6 MiB\n10 cand notests: ready 100.9 ms, exit 134.4 ms, VMM peak RSS 103.7 MiB\n10 ref-b self-tests: ready 115.7 ms, exit 136.2 ms, VMM peak RSS 103.6 MiB\n10 ref-a self-tests: ready 99.6 ms, exit 120.1 ms, VMM peak RSS 103.6 MiB\n11 ref-b self-tests: ready 98.4 ms, exit 128.1 ms, VMM peak RSS 105.6 MiB\n11 ref-a self-tests: ready 116.4 ms, exit 141.7 ms, VMM peak RSS 103.7 MiB\n11 cand notests: ready 99.0 ms, exit 124.1 ms, VMM peak RSS 103.7 MiB\n12 ref-a self-tests: ready 101.2 ms, exit 134.3 ms, VMM peak RSS 103.6 MiB\n12 ref-b self-tests: ready 122.9 ms, exit 153.8 ms, VMM peak RSS 103.6 MiB\n12 cand notests: ready 95.4 ms, exit 120.5 ms, VMM peak RSS 103.7 MiB\n13 ref-a self-tests: ready 104.8 ms, exit 134.3 ms, VMM peak RSS 103.5 MiB\n13 cand notests: ready 96.4 ms, exit 128.3 ms, VMM peak RSS 103.7 MiB\n13 ref-b self-tests: ready 106.5 ms, exit 132.3 ms, VMM peak RSS 103.6 MiB\n14 ref-b self-tests: ready 113.2 ms, exit 145.1 ms, VMM peak RSS 103.6 MiB\n14 ref-a self-tests: ready 102.2 ms, exit 134.2 ms, VMM peak RSS 101.8 MiB\n14 cand notests: ready 116.3 ms, exit 173.1 ms, VMM peak RSS 103.7 MiB\n15 cand notests: ready 106.3 ms, exit 139.6 ms, VMM peak RSS 103.7 MiB\n15 ref-a self-tests: ready 101.5 ms, exit 129.8 ms, VMM peak RSS 103.7 MiB\n15 ref-b self-tests: ready 108.6 ms, exit 138.1 ms, VMM peak RSS 103.6 MiB\n16 ref-a self-tests: ready 109.3 ms, exit 142.6 ms, VMM peak RSS 103.6 MiB\n16 cand notests: ready 106.3 ms, exit 141.9 ms, VMM peak RSS 103.6 MiB\n16 ref-b self-tests: ready 109.2 ms, exit 128.7 ms, VMM peak RSS 103.7 MiB\n17 ref-a self-tests: ready 112.6 ms, exit 133.4 ms, VMM peak RSS 103.6 MiB\n17 cand notests: ready 91.8 ms, exit 128.7 ms, VMM peak RSS 103.6 MiB\n17 ref-b self-tests: ready 109.6 ms, exit 132.4 ms, VMM peak RSS 103.6 MiB\n18 ref-a self-tests: ready 133.3 ms, exit 155.1 ms, VMM peak RSS 105.6 MiB\n18 ref-b self-tests: ready 111.6 ms, exit 135.5 ms, VMM peak RSS 103.8 MiB\n18 cand notests: ready 106.8 ms, exit 135.3 ms, VMM peak RSS 103.7 MiB\nref-a self-tests: median ready 107.9 ms (range 97.5\u2013133.3)\nref-b self-tests: median ready 110.6 ms (range 98.4\u2013122.9)\ncand notests: median ready 102.4 ms (range 91.8\u2013121.8)\nReference against itself: median paired difference -2.86%, noise floor 13.41% (twice the median absolute difference)\nCandidate won 13/18 pairs (need 14); median paired improvement 2.64% (need 13.41%)\nGuard exit_ms: reference 138.8 ms, candidate 135.7 ms, change -2.3% (limit +5%)\nGuard rss_mib: reference 103.6 MiB, candidate 103.6 MiB, change +0.0% (limit +5%)\nGate rejected candidate\nevery measured boot checked against the reference: equal: 4 program lines in 54 candidate logs\nno new kernel records in 18 candidate logs (reference records: 2)"
+    }
+  ],
+  "passed": false
+}
